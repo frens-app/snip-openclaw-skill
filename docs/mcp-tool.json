@@ -1,0 +1,29 @@
+{
+  "name": "snip_proxy",
+  "description": "Proxy API requests through the user's Snip permission layer. Call GET /proxy/permissions first to discover allowed actions.",
+  "auth": {
+    "type": "bearer",
+    "instructions": "Use the user's Snip token in Authorization: Bearer gw_..."
+  },
+  "endpoints": {
+    "permissions": {
+      "method": "GET",
+      "path": "/proxy/permissions",
+      "description": "List token permissions, approval modes, and expirations"
+    },
+    "proxy": {
+      "method": "POST",
+      "path": "/proxy",
+      "description": "Execute a proxied API call through Snip"
+    }
+  },
+  "parameters": {
+    "endpoint": "API path to call, e.g. /gmail/v1/users/me/messages",
+    "method": "HTTP method (GET, POST, PUT, DELETE)",
+    "body": "Optional JSON request body",
+    "query": "Optional query parameters",
+    "threadId": "Optional conversation/thread id",
+    "threadType": "Optional thread type"
+  },
+  "timeoutBehavior": "Requests with NOTIFY approvals can take up to 90 seconds while waiting for user approval."
+}

@@ -1,0 +1,14 @@
+node_modules
+.pnpm-store
+.turbo
+.env
+.env.*
+!.env.example
+.DS_Store
+coverage
+dist
+build
+.next
+.expo
+.expo-shared
+prisma/dev.db

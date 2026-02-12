@@ -1,0 +1,106 @@
+import type { FastifyPluginAsync } from "fastify"
+import { prisma } from "@snip/db"
+
+const activityRoutes: FastifyPluginAsync = async (app) => {
+  app.get(
+    "/",
+    {
+      preHandler: [app.authenticate]
+    },
+    async (request, reply) => {
+      if (!request.authUser) {
+        return reply.status(401).send({ message: "Unauthorized" })
+      }
+
+      const query = request.query as {
+        limit?: string
+        cursor?: string
+        result?:
+          | "PENDING"
+          | "SUCCESS"
+          | "USER_DECLINED"
+          | "NO_PERMISSION"
+          | "BLOCKED"
+          | "EXPIRED"
+          | "UPSTREAM_ERROR"
+          | "TIMEOUT"
+      }
+
+      const parsedLimit = Number(query.limit ?? 25)
+      const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 100) : 25
+
+      const requests = await prisma.proxiedRequest.findMany({
+        where: {
+          ...(query.result ? { result: query.result } : {}),
+          agentToken: {
+            userId: request.authUser.userId
+          }
+        },
+        include: {
+          agentToken: {
+            select: {
+              id: true,
+              label: true,
+              platform: true
+            }
+          },
+          approvalRequest: {
+            select: {
+              id: true,
+              status: true,
+              respondedAt: true,
+              expiresAt: true
+            }
+          }
+        },
+        orderBy: {
+          createdAt: "desc"
+        },
+        take: limit,
+        ...(query.cursor
+          ? {
+              skip: 1,
+              cursor: {
+                id: query.cursor
+              }
+            }
+          : {})
+      })
+
+      return {
+        data: requests,
+        nextCursor: requests.length === limit ? requests.at(-1)?.id ?? null : null
+      }
+    }
+  )
+
+  app.get(
+    "/:id",
+    {
+      preHandler: [app.authenticate]
+    },
+    async (request, reply) => {
+      if (!request.authUser) {
+        return reply.status(401).send({ message: "Unauthorized" })
+      }
+
+      const { id } = request.params as { id: string }
+
+      const item = await prisma.proxiedRequest.findUnique({
+        where: { id },
+        include: {
+          agentToken: true,
+          approvalRequest: true
+        }
+      })
+
+      if (!item || item.agentToken.userId !== request.authUser.userId) {
+        return reply.status(404).send({ message: "Activity item not found" })
+      }
+
+      return item
+    }
+  )
+}
+
+export default activityRoutes

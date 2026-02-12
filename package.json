@@ -1,0 +1,26 @@
+{
+  "name": "snip",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "yarn@4.6.0",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "turbo dev --filter=@snip/api",
+    "build": "turbo build",
+    "lint": "turbo lint",
+    "db:generate": "turbo db:generate --filter=@snip/db",
+    "db:push": "turbo db:push --filter=@snip/db",
+    "db:seed": "turbo db:seed --filter=@snip/db",
+    "infra:up": "turbo up --filter=@snip/infra",
+    "infra:down": "turbo down --filter=@snip/infra",
+    "infra:reset": "turbo reset --filter=@snip/infra",
+    "infra:logs": "turbo docker:logs --filter=@snip/infra"
+  },
+  "devDependencies": {
+    "turbo": "2.1.1",
+    "typescript": "^5.6.3"
+  }
+}

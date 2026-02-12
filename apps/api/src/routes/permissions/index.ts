@@ -1,0 +1,45 @@
+import type { FastifyPluginAsync } from "fastify"
+import { prisma } from "@snip/db"
+
+const permissionRoutes: FastifyPluginAsync = async (app) => {
+  app.get(
+    "/endpoints",
+    {
+      preHandler: [app.authenticate]
+    },
+    async (request, reply) => {
+      if (!request.authUser) {
+        return reply.status(401).send({ message: "Unauthorized" })
+      }
+
+      const apis = await prisma.api.findMany({
+        include: {
+          endpoints: {
+            orderBy: [
+              {
+                method: "asc"
+              },
+              {
+                slug: "asc"
+              }
+            ]
+          }
+        },
+        orderBy: {
+          name: "asc"
+        }
+      })
+
+      return apis.map((api) => ({
+        id: api.id,
+        slug: api.slug,
+        name: api.name,
+        baseUrl: api.baseUrl,
+        authType: api.authType,
+        endpoints: api.endpoints
+      }))
+    }
+  )
+}
+
+export default permissionRoutes

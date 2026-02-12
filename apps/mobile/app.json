@@ -1,0 +1,24 @@
+{
+  "expo": {
+    "name": "Snip",
+    "slug": "snip",
+    "scheme": "snip",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#ffffff"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "lol.frens.snip"
+    },
+    "android": {
+      "package": "lol.frens.snip"
+    },
+    "plugins": ["expo-router", "expo-notifications", "expo-apple-authentication"],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

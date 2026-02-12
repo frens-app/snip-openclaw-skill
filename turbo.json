@@ -1,0 +1,43 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "globalDependencies": ["**/.env.*local"],
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true,
+      "dependsOn": ["@snip/infra#up", "@snip/db#db:push"]
+    },
+    "lint": {},
+    "db:generate": {
+      "cache": false
+    },
+    "db:push": {
+      "cache": false,
+      "dependsOn": ["@snip/infra#up"]
+    },
+    "db:seed": {
+      "cache": false
+    },
+    "up": {
+      "cache": false,
+      "outputs": []
+    },
+    "down": {
+      "cache": false,
+      "outputs": []
+    },
+    "reset": {
+      "cache": false,
+      "outputs": []
+    },
+    "docker:logs": {
+      "cache": false,
+      "persistent": true,
+      "outputs": []
+    }
+  }
+}
