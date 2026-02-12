@@ -19,15 +19,16 @@ type FetchOptions = Omit<RequestInit, "body"> & {
 
 export async function apiFetch<T>(path: string, options: FetchOptions = {}): Promise<T> {
   const { body, token, headers, ...rest } = options
+  const hasBody = body !== undefined && body !== null
 
   const response = await fetch(`${API_URL}${path}`, {
     ...rest,
     headers: {
-      "Content-Type": "application/json",
+      ...(hasBody ? { "Content-Type": "application/json" } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(headers ?? {})
     },
-    body: body ? JSON.stringify(body) : undefined
+    body: hasBody ? JSON.stringify(body) : undefined
   })
 
   const text = await response.text()

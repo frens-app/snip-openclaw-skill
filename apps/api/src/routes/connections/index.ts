@@ -56,6 +56,11 @@ const connectionRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const { apiSlug } = request.params as { apiSlug: string }
+      const body = (request.body ?? {}) as { returnTo?: string }
+      const returnTo =
+        typeof body.returnTo === "string" && body.returnTo.startsWith("snip://")
+          ? body.returnTo
+          : undefined
       const api = await prisma.api.findUnique({ where: { slug: apiSlug } })
 
       if (!api) {
@@ -69,7 +74,8 @@ const connectionRoutes: FastifyPluginAsync = async (app) => {
       const state = app.jwt.sign(
         {
           userId: request.authUser.userId,
-          apiSlug
+          apiSlug,
+          returnTo
         },
         {
           expiresIn: "10m"
@@ -99,9 +105,9 @@ const connectionRoutes: FastifyPluginAsync = async (app) => {
       return reply.status(400).send({ message: "Missing OAuth code or state" })
     }
 
-    let statePayload: { userId: string; apiSlug: string }
+    let statePayload: { userId: string; apiSlug: string; returnTo?: string }
     try {
-      statePayload = app.jwt.verify<{ userId: string; apiSlug: string }>(query.state)
+      statePayload = app.jwt.verify<{ userId: string; apiSlug: string; returnTo?: string }>(query.state)
     } catch {
       return reply.status(400).send({ message: "Invalid OAuth state" })
     }
@@ -153,6 +159,14 @@ const connectionRoutes: FastifyPluginAsync = async (app) => {
         isActive: true
       }
     })
+
+    if (statePayload.returnTo) {
+      const redirectUrl = new URL(statePayload.returnTo)
+      redirectUrl.searchParams.set("ok", "true")
+      redirectUrl.searchParams.set("connectionId", connection.id)
+      redirectUrl.searchParams.set("apiSlug", api.slug)
+      return reply.redirect(redirectUrl.toString())
+    }
 
     return {
       ok: true,

@@ -17,6 +17,7 @@ type ApiWithEndpoints = {
   id: string
   slug: string
   name: string
+  oauthScopes: string[]
 }
 
 export default function ConnectionsScreen() {
@@ -41,16 +42,44 @@ export default function ConnectionsScreen() {
 
   const connectedApiSlugs = useMemo(() => new Set(connections.map((c) => c.apiSlug)), [connections])
 
-  async function connectApi(apiSlug: string) {
-    try {
-      const response = await api<{ authorizationUrl: string }>(`/connections/${apiSlug}/initiate`, {
-        method: "POST"
-      })
-      await WebBrowser.openBrowserAsync(response.authorizationUrl)
-      await load()
-    } catch (error) {
-      Alert.alert("Unable to start OAuth", error instanceof Error ? error.message : "Unknown error")
+  async function startOAuth(apiSlug: string) {
+    const returnTo = "snip://oauth/callback"
+    const response = await api<{ authorizationUrl: string }>(`/connections/${apiSlug}/initiate`, {
+      method: "POST",
+      body: { returnTo }
+    })
+    const result = await WebBrowser.openAuthSessionAsync(response.authorizationUrl, returnTo)
+    if (result.type === "cancel") {
+      return
     }
+    await load()
+  }
+
+  function connectApi(item: ApiWithEndpoints) {
+    const scopeList = item.oauthScopes.length ? item.oauthScopes.join("\n• ") : "Basic account access"
+    Alert.alert(
+      `Connect ${item.name}`,
+      `Snip will request:\n• ${scopeList}`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Continue",
+          onPress: () => {
+            void (async () => {
+              try {
+                await startOAuth(item.slug)
+              } catch (error) {
+                Alert.alert(
+                  "Unable to start OAuth",
+                  error instanceof Error ? error.message : "Unknown error"
+                )
+              }
+            })()
+          }
+        }
+      ],
+      { cancelable: true }
+    )
   }
 
   async function disconnect(id: string) {
@@ -117,7 +146,7 @@ export default function ConnectionsScreen() {
 
               <Pressable
                 disabled={connected}
-                onPress={() => void connectApi(item.slug)}
+                onPress={() => connectApi(item)}
                 style={{
                   backgroundColor: connected ? "#e5e7eb" : "#2563eb",
                   borderRadius: 8,

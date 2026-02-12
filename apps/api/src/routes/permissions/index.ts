@@ -36,6 +36,15 @@ const permissionRoutes: FastifyPluginAsync = async (app) => {
         name: api.name,
         baseUrl: api.baseUrl,
         authType: api.authType,
+        oauthScopes:
+          api.oauthConfig &&
+          typeof api.oauthConfig === "object" &&
+          "scopes" in api.oauthConfig &&
+          Array.isArray((api.oauthConfig as { scopes?: unknown }).scopes)
+            ? ((api.oauthConfig as { scopes: unknown[] }).scopes.filter(
+                (value): value is string => typeof value === "string"
+              ) as string[])
+            : [],
         endpoints: api.endpoints
       }))
     }
