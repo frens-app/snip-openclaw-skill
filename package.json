@@ -8,12 +8,15 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "turbo dev --filter=@snip/api",
+    "dev": "turbo dev --filter=@snip/api --filter=@snip/docs",
     "build": "turbo build",
     "lint": "turbo lint",
     "db:generate": "turbo db:generate --filter=@snip/db",
     "db:push": "turbo db:push --filter=@snip/db",
     "db:seed": "turbo db:seed --filter=@snip/db",
+    "docs:dev": "yarn workspace @snip/docs dev",
+    "docs:build": "yarn workspace @snip/docs build",
+    "docs:start": "yarn workspace @snip/docs start",
     "infra:up": "turbo up --filter=@snip/infra",
     "infra:down": "turbo down --filter=@snip/infra",
     "infra:reset": "turbo reset --filter=@snip/infra",

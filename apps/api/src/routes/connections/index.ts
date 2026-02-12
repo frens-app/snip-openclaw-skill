@@ -37,6 +37,7 @@ const connectionRoutes: FastifyPluginAsync = async (app) => {
         apiName: connection.api.name,
         scopes: connection.scopes,
         isActive: connection.isActive,
+        revokedAt: connection.revokedAt,
         userContext: connection.userContext,
         createdAt: connection.createdAt,
         updatedAt: connection.updatedAt,
@@ -146,7 +147,8 @@ const connectionRoutes: FastifyPluginAsync = async (app) => {
         tokenIv: asPrismaBytes(encryptedToken.iv),
         tokenExpiresAt,
         scopes,
-        isActive: true
+        isActive: true,
+        revokedAt: null
       },
       create: {
         userId: statePayload.userId,
@@ -156,7 +158,8 @@ const connectionRoutes: FastifyPluginAsync = async (app) => {
         tokenIv: asPrismaBytes(encryptedToken.iv),
         tokenExpiresAt,
         scopes,
-        isActive: true
+        isActive: true,
+        revokedAt: null
       }
     })
 
@@ -194,7 +197,13 @@ const connectionRoutes: FastifyPluginAsync = async (app) => {
         return reply.status(404).send({ message: "Connection not found" })
       }
 
-      await prisma.userApiConnection.delete({ where: { id } })
+      await prisma.userApiConnection.update({
+        where: { id },
+        data: {
+          isActive: false,
+          revokedAt: new Date()
+        }
+      })
       return { ok: true }
     }
   )

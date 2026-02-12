@@ -11,6 +11,7 @@ import permissionRoutes from "./routes/permissions/index.js"
 import approvalRoutes from "./routes/approvals/index.js"
 import proxyRoutes from "./routes/proxy/index.js"
 import activityRoutes from "./routes/activity/index.js"
+import publicRoutes from "./routes/public/index.js"
 
 export function buildServer() {
   const app = Fastify({
@@ -33,6 +34,7 @@ export function buildServer() {
   app.register(approvalRoutes, { prefix: "/approvals" })
   app.register(activityRoutes, { prefix: "/activity" })
   app.register(proxyRoutes, { prefix: "/proxy" })
+  app.register(publicRoutes, { prefix: "/public" })
 
   return app
 }

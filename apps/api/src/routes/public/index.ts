@@ -1,0 +1,107 @@
+import type { FastifyPluginAsync } from "fastify"
+import { prisma } from "@snip/db"
+import { config } from "../../config.js"
+
+const publicRoutes: FastifyPluginAsync = async (app) => {
+  app.get("/llm-docs/v1", async () => {
+    const apis = await prisma.api.findMany({
+      include: {
+        endpoints: {
+          orderBy: [{ method: "asc" }, { slug: "asc" }]
+        }
+      },
+      orderBy: {
+        name: "asc"
+      }
+    })
+
+    return {
+      name: "Snip",
+      version: "v1",
+      description:
+        "Snip is an API gateway permission layer for AI agents. Agents call a single proxy endpoint with an opaque token.",
+      apiBaseUrl: config.apiBaseUrl,
+      auth: {
+        type: "bearer",
+        header: "Authorization: Bearer gw_<token>",
+        tokenPrefix: "gw_",
+        notes: [
+          "Tokens are opaque and user-scoped.",
+          "Use GET /proxy/permissions to discover allowed actions before calling POST /proxy."
+        ]
+      },
+      endpoints: {
+        proxy: {
+          method: "POST",
+          path: "/proxy",
+          request: {
+            endpoint: "string (required) e.g. /calendar/v3/calendars/primary/events",
+            method: "GET|POST|PUT|DELETE (optional, default GET)",
+            body: "object (optional)",
+            query: "object (optional)",
+            threadId: "string (optional)",
+            threadType: "string (optional)"
+          },
+          response: {
+            requestUrl: "string",
+            requestBody: "object|null",
+            responseBody: "object|null",
+            result:
+              "SUCCESS|USER_DECLINED|NO_PERMISSION|BLOCKED|EXPIRED|UPSTREAM_ERROR|TIMEOUT",
+            resultReason: "string",
+            userContext: "string|null"
+          }
+        },
+        permissions: {
+          method: "GET",
+          path: "/proxy/permissions",
+          description: "Returns all endpoints available to the presented agent token."
+        }
+      },
+      behaviors: {
+        approvals: {
+          notifyModeTimeoutSeconds: 90,
+          notes: [
+            "Requests can block for up to 90 seconds while waiting for user approval.",
+            "If the user does not respond in time, result is TIMEOUT."
+          ]
+        },
+        resultCodes: [
+          "SUCCESS",
+          "USER_DECLINED",
+          "NO_PERMISSION",
+          "BLOCKED",
+          "EXPIRED",
+          "UPSTREAM_ERROR",
+          "TIMEOUT"
+        ]
+      },
+      supportedApis: apis.map((api) => ({
+        apiName: api.name,
+        apiSlug: api.slug,
+        baseUrl: api.baseUrl,
+        authType: api.authType,
+        endpoints: api.endpoints.map((endpoint) => ({
+          endpointSlug: endpoint.slug,
+          method: endpoint.method,
+          pathPattern: endpoint.pathPattern,
+          dangerLevel: endpoint.dangerLevel,
+          defaultApprovalMode: endpoint.defaultApprovalMode,
+          description: endpoint.description
+        }))
+      })),
+      examples: [
+        {
+          name: "List permissions",
+          curl: "curl -H 'Authorization: Bearer gw_xxx' https://api.snip.app/proxy/permissions"
+        },
+        {
+          name: "Proxy request",
+          curl: "curl -X POST https://api.snip.app/proxy -H 'Authorization: Bearer gw_xxx' -H 'Content-Type: application/json' -d '{\"endpoint\":\"/v1/me/playlists\",\"method\":\"GET\"}'"
+        }
+      ]
+    }
+  })
+}
+
+export default publicRoutes
