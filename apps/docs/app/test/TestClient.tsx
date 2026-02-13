@@ -14,6 +14,7 @@ type ProxyResponse = {
 export function TestClient() {
   const [token, setToken] = useState("")
   const [loading, setLoading] = useState(false)
+  const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [response, setResponse] = useState<ProxyResponse | null>(null)
 
@@ -59,6 +60,71 @@ export function TestClient() {
     }
   }
 
+  async function createCalendarEvent() {
+    setError(null)
+    setResponse(null)
+
+    const trimmed = token.trim()
+    if (!trimmed) {
+      setError("Paste an agent token first.")
+      return
+    }
+
+    setCreating(true)
+    try {
+      const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3001"
+      const now = new Date()
+      const start = new Date(now)
+      start.setDate(start.getDate() + 1)
+      start.setHours(10, 0, 0, 0)
+      const end = new Date(start)
+      end.setMinutes(end.getMinutes() + 30)
+      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
+
+      const res = await fetch(`${apiBaseUrl}/proxy`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${trimmed}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          endpoint: "/calendar/v3/calendars/primary/events",
+          method: "POST",
+          query: {
+            sendUpdates: "all"
+          },
+          body: {
+            summary: "Snip test event",
+            description: "Created from /test page",
+            start: {
+              dateTime: start.toISOString(),
+              timeZone
+            },
+            end: {
+              dateTime: end.toISOString(),
+              timeZone
+            }
+          }
+        })
+      })
+
+      const data = (await res.json()) as ProxyResponse
+      if (!res.ok) {
+        setError(
+          typeof data === "object" && data && "resultReason" in data
+            ? String(data.resultReason)
+            : `Request failed (${res.status})`
+        )
+      }
+
+      setResponse(data)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unknown error")
+    } finally {
+      setCreating(false)
+    }
+  }
+
   return (
     <div className="container">
       <section className="card" style={{ marginBottom: 12 }}>
@@ -90,7 +156,7 @@ export function TestClient() {
         <button
           type="button"
           onClick={() => void runTest()}
-          disabled={loading}
+          disabled={loading || creating}
           style={{
             marginTop: 10,
             border: 0,
@@ -103,6 +169,24 @@ export function TestClient() {
           }}
         >
           {loading ? "Requesting..." : "Fetch Calendar Events"}
+        </button>
+        <button
+          type="button"
+          onClick={() => void createCalendarEvent()}
+          disabled={loading || creating}
+          style={{
+            marginTop: 10,
+            marginLeft: 8,
+            border: 0,
+            borderRadius: 10,
+            padding: "10px 14px",
+            background: "#1d4ed8",
+            color: "#fff",
+            fontWeight: 700,
+            cursor: loading || creating ? "default" : "pointer"
+          }}
+        >
+          {creating ? "Creating..." : "Create Calendar Event"}
         </button>
       </section>
 

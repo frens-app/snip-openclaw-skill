@@ -72,6 +72,39 @@ function buildActionSummary(method: string, endpointPath: string, body?: Record<
   return `${base} with request body`
 }
 
+function hasAnyScope(grantedScopes: string[], acceptedScopes: string[]): boolean {
+  return grantedScopes.some((scope) => acceptedScopes.includes(scope))
+}
+
+function hasRequiredConnectionScope(input: {
+  apiSlug: string
+  endpointSlug: string
+  grantedScopes: string[]
+}): boolean {
+  const { apiSlug, endpointSlug, grantedScopes } = input
+
+  if (apiSlug !== "google-calendar") {
+    return true
+  }
+
+  if (endpointSlug === "events.insert" || endpointSlug === "events.update" || endpointSlug === "events.delete") {
+    return hasAnyScope(grantedScopes, [
+      "https://www.googleapis.com/auth/calendar",
+      "https://www.googleapis.com/auth/calendar.events"
+    ])
+  }
+
+  if (endpointSlug === "events.list" || endpointSlug === "events.get") {
+    return hasAnyScope(grantedScopes, [
+      "https://www.googleapis.com/auth/calendar",
+      "https://www.googleapis.com/auth/calendar.events",
+      "https://www.googleapis.com/auth/calendar.readonly"
+    ])
+  }
+
+  return true
+}
+
 function toProxyResponse(input: {
   requestUrl: string
   requestBody?: Record<string, unknown> | undefined
@@ -239,7 +272,7 @@ async function callUpstream(options: {
   baseUrl: string
   endpointPath: string
   method: string
-  query?: Record<string, string>
+  query?: Record<string, string | number | boolean>
   body?: Record<string, unknown>
   accessToken: string
 }): Promise<{
@@ -251,7 +284,7 @@ async function callUpstream(options: {
   const url = new URL(options.endpointPath, options.baseUrl)
 
   for (const [key, value] of Object.entries(options.query ?? {})) {
-    url.searchParams.set(key, value)
+    url.searchParams.set(key, String(value))
   }
 
   const controller = new AbortController()
@@ -338,6 +371,22 @@ export async function processProxyRequest(
       responseBody: null,
       result: "UPSTREAM_ERROR",
       resultReason: "User has no active connection for this API"
+    })
+  }
+
+  if (
+    !hasRequiredConnectionScope({
+      apiSlug: permission.endpoint.api.slug,
+      endpointSlug: permission.endpoint.slug,
+      grantedScopes: connection.scopes
+    })
+  ) {
+    return toProxyResponse({
+      requestUrl: endpointPath,
+      requestBody: request.body,
+      responseBody: null,
+      result: "NO_PERMISSION",
+      resultReason: "Connected Google account is missing required Calendar scope for this action"
     })
   }
 

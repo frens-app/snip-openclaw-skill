@@ -2,6 +2,7 @@ import { Link } from "expo-router"
 import { useEffect, useMemo, useState } from "react"
 import { Alert, Pressable, RefreshControl, ScrollView, Text, View } from "react-native"
 import * as WebBrowser from "expo-web-browser"
+import { ApprovalCard } from "../components/ApprovalCard"
 import { ConnectionCard } from "../components/ConnectionCard"
 import { useApi } from "../hooks/useApi"
 import { useAuth } from "../hooks/useAuth"
@@ -27,11 +28,19 @@ type ApiWithEndpoints = {
   oauthScopes: string[]
 }
 
+type Approval = {
+  id: string
+  status: "PENDING" | "APPROVED" | "DENIED" | "EXPIRED"
+  actionSummary: string
+  createdAt: string
+}
+
 export default function DashboardScreen() {
   const { user, logout } = useAuth()
   const { api } = useApi()
   const [connections, setConnections] = useState<Connection[]>([])
   const [supportedApis, setSupportedApis] = useState<ApiWithEndpoints[]>([])
+  const [pendingApprovals, setPendingApprovals] = useState<Approval[]>([])
   const [stats, setStats] = useState<DashboardStats>({
     tokens: 0,
     pendingApprovals: 0
@@ -43,15 +52,28 @@ export default function DashboardScreen() {
       api<Connection[]>("/connections", { method: "GET" }),
       api<ApiWithEndpoints[]>("/permissions/endpoints", { method: "GET" }),
       api<unknown[]>("/tokens", { method: "GET" }),
-      api<{ data: unknown[] }>("/approvals?status=PENDING&limit=25", { method: "GET" })
+      api<{ data: Approval[] }>("/approvals?status=PENDING&limit=100", { method: "GET" })
     ])
 
     setConnections(connections)
     setSupportedApis(supportedApis)
+    setPendingApprovals(approvals.data)
     setStats({
       tokens: tokens.length,
       pendingApprovals: approvals.data.length
     })
+  }
+
+  async function respondToApproval(id: string, decision: "APPROVED" | "DENIED") {
+    try {
+      await api(`/approvals/${id}/respond`, {
+        method: "POST",
+        body: { decision }
+      })
+      await loadData()
+    } catch (error) {
+      Alert.alert("Unable to respond", error instanceof Error ? error.message : "Unknown error")
+    }
   }
 
   const connectedApiSlugs = useMemo(() => new Set(connections.map((c) => c.apiSlug)), [connections])
@@ -139,6 +161,17 @@ export default function DashboardScreen() {
         <Text>Active Connections: {connections.length}</Text>
         <Text>Agent Tokens: {stats.tokens}</Text>
         <Text>Pending Approvals: {stats.pendingApprovals}</Text>
+      </View>
+
+      <View style={{ backgroundColor: "#ffffff", borderRadius: 14, padding: 16, gap: 8 }}>
+        <Text style={{ fontSize: 18, fontWeight: "700", color: "#111827" }}>Pending API Requests</Text>
+        {pendingApprovals.length ? (
+          pendingApprovals.map((approval) => (
+            <ApprovalCard key={approval.id} approval={approval} onDecision={respondToApproval} />
+          ))
+        ) : (
+          <Text style={{ color: "#6b7280" }}>No pending approval requests.</Text>
+        )}
       </View>
 
       <View style={{ backgroundColor: "#ffffff", borderRadius: 14, padding: 16, gap: 8 }}>

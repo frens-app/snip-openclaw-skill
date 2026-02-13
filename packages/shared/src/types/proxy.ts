@@ -4,7 +4,7 @@ export interface ProxyRequest {
   endpoint: string
   method?: "GET" | "POST" | "PUT" | "DELETE"
   body?: Record<string, unknown>
-  query?: Record<string, string>
+  query?: Record<string, string | number | boolean>
   threadId?: string
   threadType?: "conversation" | "agent" | string
 }

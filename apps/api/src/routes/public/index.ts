@@ -98,6 +98,10 @@ const publicRoutes: FastifyPluginAsync = async (app) => {
         {
           name: "Proxy request",
           curl: "curl -X POST https://api.snip.app/proxy -H 'Authorization: Bearer gw_xxx' -H 'Content-Type: application/json' -d '{\"endpoint\":\"/v1/me/playlists\",\"method\":\"GET\"}'"
+        },
+        {
+          name: "Create Google Calendar event",
+          curl: "curl -X POST https://api.snip.app/proxy -H 'Authorization: Bearer gw_xxx' -H 'Content-Type: application/json' -d '{\"endpoint\":\"/calendar/v3/calendars/primary/events\",\"method\":\"POST\",\"query\":{\"sendUpdates\":\"all\"},\"body\":{\"summary\":\"Snip demo\",\"description\":\"Created via Snip proxy\",\"start\":{\"dateTime\":\"2026-02-20T10:00:00-05:00\",\"timeZone\":\"America/New_York\"},\"end\":{\"dateTime\":\"2026-02-20T10:30:00-05:00\",\"timeZone\":\"America/New_York\"}}}'"
         }
       ]
     }

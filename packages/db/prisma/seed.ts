@@ -84,10 +84,7 @@ const registry: SeedApi[] = [
     oauthConfig: {
       authUrl: "https://accounts.google.com/o/oauth2/v2/auth",
       tokenUrl: "https://oauth2.googleapis.com/token",
-      scopes: [
-        "https://www.googleapis.com/auth/calendar.readonly",
-        "https://www.googleapis.com/auth/calendar.events"
-      ]
+      scopes: ["https://www.googleapis.com/auth/calendar"]
     },
     endpoints: [
       {
