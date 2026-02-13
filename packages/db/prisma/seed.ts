@@ -171,6 +171,93 @@ const registry: SeedApi[] = [
         authorityMode: ApiAuthorityMode.OAUTH2
       }
     ]
+  },
+  {
+    slug: "apple-reminders",
+    name: "Apple Reminders",
+    baseUrl: "device://eventkit/reminders",
+    authType: "api_key",
+    defaultExecutionMode: ApiExecutionMode.IOS_DEVICE,
+    defaultAuthorityMode: ApiAuthorityMode.DEVICE_PERMISSION,
+    endpoints: [
+      {
+        slug: "lists.list",
+        method: "GET",
+        pathPattern: "/reminders/lists",
+        description: "List reminder lists available on device",
+        dangerLevel: DangerLevel.READ,
+        defaultApprovalMode: ApprovalMode.NOTIFY,
+        validApprovalModes: [ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
+        executionMode: ApiExecutionMode.IOS_DEVICE,
+        authorityMode: ApiAuthorityMode.DEVICE_PERMISSION
+      },
+      {
+        slug: "reminders.list",
+        method: "GET",
+        pathPattern: "/reminders",
+        description: "List reminders on device",
+        dangerLevel: DangerLevel.READ,
+        defaultApprovalMode: ApprovalMode.NOTIFY,
+        validApprovalModes: [ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
+        executionMode: ApiExecutionMode.IOS_DEVICE,
+        authorityMode: ApiAuthorityMode.DEVICE_PERMISSION
+      },
+      {
+        slug: "reminders.get",
+        method: "GET",
+        pathPattern: "/reminders/{reminderId}",
+        description: "Fetch a reminder by id",
+        dangerLevel: DangerLevel.READ,
+        defaultApprovalMode: ApprovalMode.NOTIFY,
+        validApprovalModes: [ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
+        executionMode: ApiExecutionMode.IOS_DEVICE,
+        authorityMode: ApiAuthorityMode.DEVICE_PERMISSION
+      },
+      {
+        slug: "reminders.create",
+        method: "POST",
+        pathPattern: "/reminders",
+        description: "Create a reminder",
+        dangerLevel: DangerLevel.WRITE,
+        defaultApprovalMode: ApprovalMode.NOTIFY,
+        validApprovalModes: [ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
+        executionMode: ApiExecutionMode.IOS_DEVICE,
+        authorityMode: ApiAuthorityMode.DEVICE_PERMISSION
+      },
+      {
+        slug: "reminders.update",
+        method: "PATCH",
+        pathPattern: "/reminders/{reminderId}",
+        description: "Update a reminder",
+        dangerLevel: DangerLevel.UPDATE,
+        defaultApprovalMode: ApprovalMode.NOTIFY,
+        validApprovalModes: [ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
+        executionMode: ApiExecutionMode.IOS_DEVICE,
+        authorityMode: ApiAuthorityMode.DEVICE_PERMISSION
+      },
+      {
+        slug: "reminders.complete",
+        method: "POST",
+        pathPattern: "/reminders/{reminderId}/complete",
+        description: "Mark a reminder complete or incomplete",
+        dangerLevel: DangerLevel.UPDATE,
+        defaultApprovalMode: ApprovalMode.NOTIFY,
+        validApprovalModes: [ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
+        executionMode: ApiExecutionMode.IOS_DEVICE,
+        authorityMode: ApiAuthorityMode.DEVICE_PERMISSION
+      },
+      {
+        slug: "reminders.delete",
+        method: "DELETE",
+        pathPattern: "/reminders/{reminderId}",
+        description: "Delete a reminder",
+        dangerLevel: DangerLevel.DELETE,
+        defaultApprovalMode: ApprovalMode.NOTIFY,
+        validApprovalModes: [ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
+        executionMode: ApiExecutionMode.IOS_DEVICE,
+        authorityMode: ApiAuthorityMode.DEVICE_PERMISSION
+      }
+    ]
   }
 ]
 
