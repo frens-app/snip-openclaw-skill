@@ -14,8 +14,6 @@ export interface AppConfig {
   googleClientId: string | undefined
   googleClientSecret: string | undefined
   appleClientId: string | undefined
-  spotifyClientId: string | undefined
-  spotifyClientSecret: string | undefined
   googleAuthClientIds: string[]
   appleAuthClientIds: string[]
 }
@@ -42,8 +40,6 @@ export const config: AppConfig = {
   googleClientId: process.env.GOOGLE_CLIENT_ID,
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET,
   appleClientId: process.env.APPLE_CLIENT_ID,
-  spotifyClientId: process.env.SPOTIFY_CLIENT_ID,
-  spotifyClientSecret: process.env.SPOTIFY_CLIENT_SECRET,
   googleAuthClientIds: (process.env.GOOGLE_AUTH_CLIENT_IDS ?? process.env.GOOGLE_CLIENT_ID ?? "")
     .split(",")
     .map((item) => item.trim())

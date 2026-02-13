@@ -10,6 +10,38 @@ function toDateOrNull(value?: string | null): Date | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed
 }
 
+function findInvalidApprovalMode(
+  permissions: { endpointId: string; approvalMode: "AUTO" | "NOTIFY" | "BLOCK" }[],
+  endpoints: { id: string; slug: string; validApprovalModes: ("AUTO" | "NOTIFY" | "BLOCK")[] }[]
+):
+  | {
+      endpointId: string
+      endpointSlug: string
+      approvalMode: "AUTO" | "NOTIFY" | "BLOCK"
+      validApprovalModes: ("AUTO" | "NOTIFY" | "BLOCK")[]
+    }
+  | null {
+  const endpointMap = new Map(endpoints.map((endpoint) => [endpoint.id, endpoint]))
+
+  for (const permission of permissions) {
+    const endpoint = endpointMap.get(permission.endpointId)
+    if (!endpoint) {
+      continue
+    }
+
+    if (!endpoint.validApprovalModes.includes(permission.approvalMode)) {
+      return {
+        endpointId: permission.endpointId,
+        endpointSlug: endpoint.slug,
+        approvalMode: permission.approvalMode,
+        validApprovalModes: endpoint.validApprovalModes
+      }
+    }
+  }
+
+  return null
+}
+
 const tokenRoutes: FastifyPluginAsync = async (app) => {
   app.post(
     "/",
@@ -42,17 +74,33 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
         return reply.status(400).send({ message: "At least one permission is required" })
       }
 
-      const endpointIds = permissions.map((permission) => permission.endpointId)
+      const endpointIds = [...new Set(permissions.map((permission) => permission.endpointId))]
       const endpoints = await prisma.apiEndpoint.findMany({
         where: {
           id: {
             in: endpointIds
           }
+        },
+        select: {
+          id: true,
+          slug: true,
+          validApprovalModes: true
         }
       })
 
       if (endpoints.length !== endpointIds.length) {
         return reply.status(400).send({ message: "One or more endpointIds are invalid" })
+      }
+
+      const invalidApprovalMode = findInvalidApprovalMode(permissions, endpoints)
+      if (invalidApprovalMode) {
+        return reply.status(400).send({
+          message: "approvalMode is not allowed for endpoint",
+          endpointId: invalidApprovalMode.endpointId,
+          endpointSlug: invalidApprovalMode.endpointSlug,
+          approvalMode: invalidApprovalMode.approvalMode,
+          validApprovalModes: invalidApprovalMode.validApprovalModes
+        })
       }
 
       const opaqueToken = generateAgentToken()
@@ -321,7 +369,7 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const permissions = body.permissions ?? []
-      const endpointIds = permissions.map((permission) => permission.endpointId)
+      const endpointIds = [...new Set(permissions.map((permission) => permission.endpointId))]
 
       if (endpointIds.length) {
         const endpoints = await prisma.apiEndpoint.findMany({
@@ -329,11 +377,27 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
             id: {
               in: endpointIds
             }
+          },
+          select: {
+            id: true,
+            slug: true,
+            validApprovalModes: true
           }
         })
 
         if (endpoints.length !== endpointIds.length) {
           return reply.status(400).send({ message: "One or more endpointIds are invalid" })
+        }
+
+        const invalidApprovalMode = findInvalidApprovalMode(permissions, endpoints)
+        if (invalidApprovalMode) {
+          return reply.status(400).send({
+            message: "approvalMode is not allowed for endpoint",
+            endpointId: invalidApprovalMode.endpointId,
+            endpointSlug: invalidApprovalMode.endpointSlug,
+            approvalMode: invalidApprovalMode.approvalMode,
+            validApprovalModes: invalidApprovalMode.validApprovalModes
+          })
         }
       }
 

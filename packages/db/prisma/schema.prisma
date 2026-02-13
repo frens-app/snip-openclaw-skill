@@ -41,6 +41,22 @@ enum AuthProvider {
   APPLE
 }
 
+// Where an API call is executed.
+// - SERVER_PROVIDER: backend calls the provider directly
+// - IOS_DEVICE: request must be routed to a registered iOS device
+enum ApiExecutionMode {
+  SERVER_PROVIDER
+  IOS_DEVICE
+}
+
+// What grants authority for execution.
+// - OAUTH2: provider-issued OAuth credential
+// - DEVICE_PERMISSION: OS-level permission on device
+enum ApiAuthorityMode {
+  OAUTH2
+  DEVICE_PERMISSION
+}
+
 model Device {
   id            String   @id @default(uuid()) @db.Uuid
   userId        String   @db.Uuid @map("user_id")
@@ -55,14 +71,17 @@ model Device {
 }
 
 model Api {
-  id          String   @id @default(uuid()) @db.Uuid
-  slug        String   @unique
-  name        String
-  baseUrl     String   @map("base_url")
-  authType    String   @map("auth_type")
-  oauthConfig Json?    @map("oauth_config")
-  iconUrl     String?  @map("icon_url")
-  createdAt   DateTime @default(now()) @map("created_at")
+  id                   String           @id @default(uuid()) @db.Uuid
+  slug                 String           @unique
+  name                 String
+  baseUrl              String           @map("base_url")
+  authType             String           @map("auth_type")
+  oauthConfig          Json?            @map("oauth_config")
+  iconUrl              String?          @map("icon_url")
+  // API-level defaults; endpoints can override when needed.
+  defaultExecutionMode ApiExecutionMode @default(SERVER_PROVIDER) @map("default_execution_mode")
+  defaultAuthorityMode ApiAuthorityMode @default(OAUTH2) @map("default_authority_mode")
+  createdAt            DateTime         @default(now()) @map("created_at")
 
   endpoints   ApiEndpoint[]
   connections UserApiConnection[]
@@ -80,6 +99,12 @@ model ApiEndpoint {
   dangerLevel         DangerLevel  @map("danger_level")
   description         String?
   defaultApprovalMode ApprovalMode @default(AUTO) @map("default_approval_mode")
+  // Allowed approval choices for this endpoint. Some endpoints may disallow AUTO.
+  validApprovalModes  ApprovalMode[] @default([AUTO, NOTIFY, BLOCK]) @map("valid_approval_modes")
+  // Optional endpoint override.
+  // If null, inherit from Api.defaultExecutionMode/defaultAuthorityMode.
+  executionMode       ApiExecutionMode? @map("execution_mode")
+  authorityMode       ApiAuthorityMode? @map("authority_mode")
   createdAt           DateTime     @default(now()) @map("created_at")
 
   agentPermissions AgentPermission[]

@@ -18,6 +18,7 @@ export interface ApiEndpointDefinition {
   pathPattern: string
   dangerLevel: DangerLevel
   defaultApprovalMode: ApprovalMode
+  validApprovalModes: ApprovalMode[]
   description?: string | null
 }
 

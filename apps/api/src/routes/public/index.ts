@@ -87,6 +87,7 @@ const publicRoutes: FastifyPluginAsync = async (app) => {
           pathPattern: endpoint.pathPattern,
           dangerLevel: endpoint.dangerLevel,
           defaultApprovalMode: endpoint.defaultApprovalMode,
+          validApprovalModes: endpoint.validApprovalModes,
           description: endpoint.description
         }))
       })),

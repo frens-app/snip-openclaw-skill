@@ -1,5 +1,12 @@
 import { PrismaPg } from "@prisma/adapter-pg"
-import { PrismaClient, ApprovalMode, DangerLevel, Prisma } from "@prisma/client"
+import {
+  PrismaClient,
+  ApprovalMode,
+  DangerLevel,
+  Prisma,
+  ApiExecutionMode,
+  ApiAuthorityMode
+} from "@prisma/client"
 import { Pool } from "pg"
 
 const databaseUrl =
@@ -15,6 +22,8 @@ type SeedApi = {
   name: string
   baseUrl: string
   authType: "oauth2" | "api_key"
+  defaultExecutionMode: ApiExecutionMode
+  defaultAuthorityMode: ApiAuthorityMode
   oauthConfig?: Record<string, unknown>
   endpoints: {
     slug: string
@@ -23,6 +32,9 @@ type SeedApi = {
     description: string
     dangerLevel: DangerLevel
     defaultApprovalMode: ApprovalMode
+    validApprovalModes: ApprovalMode[]
+    executionMode: ApiExecutionMode
+    authorityMode: ApiAuthorityMode
   }[]
 }
 
@@ -32,6 +44,8 @@ const registry: SeedApi[] = [
     name: "Google Gmail",
     baseUrl: "https://gmail.googleapis.com",
     authType: "oauth2",
+    defaultExecutionMode: ApiExecutionMode.SERVER_PROVIDER,
+    defaultAuthorityMode: ApiAuthorityMode.OAUTH2,
     oauthConfig: {
       authUrl: "https://accounts.google.com/o/oauth2/v2/auth",
       tokenUrl: "https://oauth2.googleapis.com/token",
@@ -48,7 +62,10 @@ const registry: SeedApi[] = [
         pathPattern: "/gmail/v1/users/{userId}/messages",
         description: "List Gmail messages for a user",
         dangerLevel: DangerLevel.READ,
-        defaultApprovalMode: ApprovalMode.AUTO
+        defaultApprovalMode: ApprovalMode.AUTO,
+        validApprovalModes: [ApprovalMode.AUTO, ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
+        executionMode: ApiExecutionMode.SERVER_PROVIDER,
+        authorityMode: ApiAuthorityMode.OAUTH2
       },
       {
         slug: "messages.get",
@@ -56,7 +73,10 @@ const registry: SeedApi[] = [
         pathPattern: "/gmail/v1/users/{userId}/messages/{messageId}",
         description: "Fetch a Gmail message",
         dangerLevel: DangerLevel.READ,
-        defaultApprovalMode: ApprovalMode.AUTO
+        defaultApprovalMode: ApprovalMode.AUTO,
+        validApprovalModes: [ApprovalMode.AUTO, ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
+        executionMode: ApiExecutionMode.SERVER_PROVIDER,
+        authorityMode: ApiAuthorityMode.OAUTH2
       },
       {
         slug: "messages.send",
@@ -64,7 +84,10 @@ const registry: SeedApi[] = [
         pathPattern: "/gmail/v1/users/{userId}/messages/send",
         description: "Send an email message via Gmail",
         dangerLevel: DangerLevel.WRITE,
-        defaultApprovalMode: ApprovalMode.NOTIFY
+        defaultApprovalMode: ApprovalMode.NOTIFY,
+        validApprovalModes: [ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
+        executionMode: ApiExecutionMode.SERVER_PROVIDER,
+        authorityMode: ApiAuthorityMode.OAUTH2
       },
       {
         slug: "messages.trash",
@@ -72,7 +95,10 @@ const registry: SeedApi[] = [
         pathPattern: "/gmail/v1/users/{userId}/messages/{messageId}/trash",
         description: "Move an email message to trash",
         dangerLevel: DangerLevel.DELETE,
-        defaultApprovalMode: ApprovalMode.NOTIFY
+        defaultApprovalMode: ApprovalMode.NOTIFY,
+        validApprovalModes: [ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
+        executionMode: ApiExecutionMode.SERVER_PROVIDER,
+        authorityMode: ApiAuthorityMode.OAUTH2
       }
     ]
   },
@@ -81,6 +107,8 @@ const registry: SeedApi[] = [
     name: "Google Calendar",
     baseUrl: "https://www.googleapis.com",
     authType: "oauth2",
+    defaultExecutionMode: ApiExecutionMode.SERVER_PROVIDER,
+    defaultAuthorityMode: ApiAuthorityMode.OAUTH2,
     oauthConfig: {
       authUrl: "https://accounts.google.com/o/oauth2/v2/auth",
       tokenUrl: "https://oauth2.googleapis.com/token",
@@ -93,7 +121,10 @@ const registry: SeedApi[] = [
         pathPattern: "/calendar/v3/calendars/{calendarId}/events",
         description: "List calendar events",
         dangerLevel: DangerLevel.READ,
-        defaultApprovalMode: ApprovalMode.AUTO
+        defaultApprovalMode: ApprovalMode.AUTO,
+        validApprovalModes: [ApprovalMode.AUTO, ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
+        executionMode: ApiExecutionMode.SERVER_PROVIDER,
+        authorityMode: ApiAuthorityMode.OAUTH2
       },
       {
         slug: "events.get",
@@ -101,7 +132,10 @@ const registry: SeedApi[] = [
         pathPattern: "/calendar/v3/calendars/{calendarId}/events/{eventId}",
         description: "Get a calendar event",
         dangerLevel: DangerLevel.READ,
-        defaultApprovalMode: ApprovalMode.AUTO
+        defaultApprovalMode: ApprovalMode.AUTO,
+        validApprovalModes: [ApprovalMode.AUTO, ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
+        executionMode: ApiExecutionMode.SERVER_PROVIDER,
+        authorityMode: ApiAuthorityMode.OAUTH2
       },
       {
         slug: "events.insert",
@@ -109,7 +143,10 @@ const registry: SeedApi[] = [
         pathPattern: "/calendar/v3/calendars/{calendarId}/events",
         description: "Create a calendar event",
         dangerLevel: DangerLevel.WRITE,
-        defaultApprovalMode: ApprovalMode.NOTIFY
+        defaultApprovalMode: ApprovalMode.NOTIFY,
+        validApprovalModes: [ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
+        executionMode: ApiExecutionMode.SERVER_PROVIDER,
+        authorityMode: ApiAuthorityMode.OAUTH2
       },
       {
         slug: "events.update",
@@ -117,7 +154,10 @@ const registry: SeedApi[] = [
         pathPattern: "/calendar/v3/calendars/{calendarId}/events/{eventId}",
         description: "Update a calendar event",
         dangerLevel: DangerLevel.UPDATE,
-        defaultApprovalMode: ApprovalMode.NOTIFY
+        defaultApprovalMode: ApprovalMode.NOTIFY,
+        validApprovalModes: [ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
+        executionMode: ApiExecutionMode.SERVER_PROVIDER,
+        authorityMode: ApiAuthorityMode.OAUTH2
       },
       {
         slug: "events.delete",
@@ -125,70 +165,43 @@ const registry: SeedApi[] = [
         pathPattern: "/calendar/v3/calendars/{calendarId}/events/{eventId}",
         description: "Delete a calendar event",
         dangerLevel: DangerLevel.DELETE,
-        defaultApprovalMode: ApprovalMode.NOTIFY
-      }
-    ]
-  },
-  {
-    slug: "spotify",
-    name: "Spotify",
-    baseUrl: "https://api.spotify.com",
-    authType: "oauth2",
-    oauthConfig: {
-      authUrl: "https://accounts.spotify.com/authorize",
-      tokenUrl: "https://accounts.spotify.com/api/token",
-      scopes: [
-        "user-read-currently-playing",
-        "playlist-read-private",
-        "user-modify-playback-state"
-      ]
-    },
-    endpoints: [
-      {
-        slug: "player.currently-playing",
-        method: "GET",
-        pathPattern: "/v1/me/player/currently-playing",
-        description: "Get current Spotify playback",
-        dangerLevel: DangerLevel.READ,
-        defaultApprovalMode: ApprovalMode.AUTO
-      },
-      {
-        slug: "playlists.list",
-        method: "GET",
-        pathPattern: "/v1/me/playlists",
-        description: "List Spotify playlists",
-        dangerLevel: DangerLevel.READ,
-        defaultApprovalMode: ApprovalMode.AUTO
-      },
-      {
-        slug: "playlists.get",
-        method: "GET",
-        pathPattern: "/v1/playlists/{playlistId}",
-        description: "Get a Spotify playlist",
-        dangerLevel: DangerLevel.READ,
-        defaultApprovalMode: ApprovalMode.AUTO
-      },
-      {
-        slug: "player.play",
-        method: "PUT",
-        pathPattern: "/v1/me/player/play",
-        description: "Start or resume playback",
-        dangerLevel: DangerLevel.WRITE,
-        defaultApprovalMode: ApprovalMode.NOTIFY
-      },
-      {
-        slug: "player.pause",
-        method: "PUT",
-        pathPattern: "/v1/me/player/pause",
-        description: "Pause playback",
-        dangerLevel: DangerLevel.WRITE,
-        defaultApprovalMode: ApprovalMode.NOTIFY
+        defaultApprovalMode: ApprovalMode.NOTIFY,
+        validApprovalModes: [ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
+        executionMode: ApiExecutionMode.SERVER_PROVIDER,
+        authorityMode: ApiAuthorityMode.OAUTH2
       }
     ]
   }
 ]
 
 async function main() {
+  // Remove deprecated Spotify integration from seed-managed APIs.
+  const spotifyApi = await prisma.api.findUnique({
+    where: { slug: "spotify" },
+    select: { id: true }
+  })
+
+  if (spotifyApi) {
+    await prisma.$transaction(async (tx) => {
+      await tx.agentPermission.deleteMany({
+        where: {
+          endpoint: {
+            apiId: spotifyApi.id
+          }
+        }
+      })
+      await tx.userApiConnection.deleteMany({
+        where: { apiId: spotifyApi.id }
+      })
+      await tx.apiEndpoint.deleteMany({
+        where: { apiId: spotifyApi.id }
+      })
+      await tx.api.delete({
+        where: { id: spotifyApi.id }
+      })
+    })
+  }
+
   for (const apiEntry of registry) {
     const api = await prisma.api.upsert({
       where: { slug: apiEntry.slug },
@@ -196,6 +209,8 @@ async function main() {
         name: apiEntry.name,
         baseUrl: apiEntry.baseUrl,
         authType: apiEntry.authType,
+        defaultExecutionMode: apiEntry.defaultExecutionMode,
+        defaultAuthorityMode: apiEntry.defaultAuthorityMode,
         oauthConfig: (apiEntry.oauthConfig as Prisma.InputJsonValue | undefined) ?? Prisma.DbNull
       },
       create: {
@@ -203,6 +218,8 @@ async function main() {
         name: apiEntry.name,
         baseUrl: apiEntry.baseUrl,
         authType: apiEntry.authType,
+        defaultExecutionMode: apiEntry.defaultExecutionMode,
+        defaultAuthorityMode: apiEntry.defaultAuthorityMode,
         oauthConfig: (apiEntry.oauthConfig as Prisma.InputJsonValue | undefined) ?? Prisma.DbNull
       }
     })
@@ -220,7 +237,10 @@ async function main() {
           pathPattern: endpoint.pathPattern,
           dangerLevel: endpoint.dangerLevel,
           description: endpoint.description,
-          defaultApprovalMode: endpoint.defaultApprovalMode
+          defaultApprovalMode: endpoint.defaultApprovalMode,
+          validApprovalModes: endpoint.validApprovalModes,
+          executionMode: endpoint.executionMode,
+          authorityMode: endpoint.authorityMode
         },
         create: {
           apiId: api.id,
@@ -229,7 +249,10 @@ async function main() {
           pathPattern: endpoint.pathPattern,
           dangerLevel: endpoint.dangerLevel,
           description: endpoint.description,
-          defaultApprovalMode: endpoint.defaultApprovalMode
+          defaultApprovalMode: endpoint.defaultApprovalMode,
+          validApprovalModes: endpoint.validApprovalModes,
+          executionMode: endpoint.executionMode,
+          authorityMode: endpoint.authorityMode
         }
       })
     }

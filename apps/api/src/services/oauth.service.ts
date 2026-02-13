@@ -34,16 +34,6 @@ function providerClientConfig(apiSlug: string): { clientId: string; clientSecret
     }
   }
 
-  if (apiSlug === "spotify") {
-    if (!config.spotifyClientId || !config.spotifyClientSecret) {
-      throw new Error("Missing Spotify OAuth credentials")
-    }
-    return {
-      clientId: config.spotifyClientId,
-      clientSecret: config.spotifyClientSecret
-    }
-  }
-
   throw new Error(`Unsupported OAuth provider: ${apiSlug}`)
 }
 

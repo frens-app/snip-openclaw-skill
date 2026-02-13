@@ -5,15 +5,17 @@ const MODES = ["AUTO", "NOTIFY", "BLOCK"] as const
 type Mode = (typeof MODES)[number]
 
 export function PermissionToggle({
+  modes = MODES,
   value,
   onChange
 }: {
+  modes?: readonly Mode[]
   value: Mode
   onChange: (mode: Mode) => void
 }) {
   return (
     <View style={{ flexDirection: "row", gap: 8 }}>
-      {MODES.map((mode) => {
+      {modes.map((mode) => {
         const active = value === mode
         return (
           <Pressable

@@ -72,6 +72,7 @@ struct PermissionEndpointDTO: Codable, Identifiable {
   let method: String
   let pathPattern: String
   let dangerLevel: String
+  let validApprovalModes: [AgentApprovalMode]
   let description: String?
 }
 

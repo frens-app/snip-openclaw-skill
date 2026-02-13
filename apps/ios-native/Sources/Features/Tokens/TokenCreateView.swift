@@ -57,7 +57,7 @@ struct TokenCreateView: View {
 
             ForEach(api.endpoints) { endpoint in
               VStack(alignment: .leading, spacing: 8) {
-                Toggle(isOn: binding(for: endpoint.id).enabled) {
+                Toggle(isOn: binding(for: endpoint.id, endpoint: endpoint).enabled) {
                   VStack(alignment: .leading, spacing: 4) {
                     Text("\(endpoint.method) \(endpoint.slug)")
                       .font(.subheadline.weight(.semibold))
@@ -67,16 +67,25 @@ struct TokenCreateView: View {
                     Text("Danger: \(endpoint.dangerLevel)")
                       .font(.caption2)
                       .foregroundStyle(.secondary)
+                    Text("Allowed modes: \(allowedModeLabel(for: endpoint))")
+                      .font(.caption2)
+                      .foregroundStyle(.secondary)
                   }
                 }
 
                 if selected[endpoint.id]?.enabled == true {
-                  Picker("Approval mode", selection: binding(for: endpoint.id).approvalMode) {
-                    ForEach(AgentApprovalMode.allCases, id: \.self) { mode in
-                      Text(mode.rawValue).tag(mode)
+                  if allowedModes(for: endpoint).count > 1 {
+                    Picker("Approval mode", selection: binding(for: endpoint.id, endpoint: endpoint).approvalMode) {
+                      ForEach(allowedModes(for: endpoint), id: \.self) { mode in
+                        Text(mode.rawValue).tag(mode)
+                      }
                     }
+                    .pickerStyle(.segmented)
+                  } else {
+                    Text("Mode: \(defaultMode(for: endpoint).rawValue)")
+                      .font(.caption)
+                      .foregroundStyle(.secondary)
                   }
-                  .pickerStyle(.segmented)
                 }
               }
               .padding(.vertical, 4)
@@ -129,6 +138,54 @@ struct TokenCreateView: View {
     }
   }
 
+  private func allowedModes(for endpoint: PermissionEndpointDTO) -> [AgentApprovalMode] {
+    if endpoint.validApprovalModes.isEmpty {
+      return AgentApprovalMode.allCases
+    }
+    return endpoint.validApprovalModes
+  }
+
+  private func defaultMode(for endpoint: PermissionEndpointDTO) -> AgentApprovalMode {
+    let modes = allowedModes(for: endpoint)
+    if modes.contains(.auto) {
+      return .auto
+    }
+    return modes.first ?? .notify
+  }
+
+  private func allowedModeLabel(for endpoint: PermissionEndpointDTO) -> String {
+    allowedModes(for: endpoint).map(\.rawValue).joined(separator: ", ")
+  }
+
+  private func preferredMode(for endpoint: PermissionEndpointDTO, recommended: Bool) -> AgentApprovalMode {
+    if !recommended {
+      return allowedModes(for: endpoint).contains(.notify) ? .notify : defaultMode(for: endpoint)
+    }
+
+    let method = endpoint.method.uppercased()
+    let danger = endpoint.dangerLevel.uppercased()
+    let isReadLike = method == "GET" || danger == "READ"
+    let candidate: AgentApprovalMode = isReadLike ? .auto : .notify
+    return allowedModes(for: endpoint).contains(candidate) ? candidate : defaultMode(for: endpoint)
+  }
+
+  @MainActor
+  private func normalizeSelectionsForAllowedModes() {
+    var next = selected
+    for api in apis {
+      for endpoint in api.endpoints {
+        guard var current = next[endpoint.id] else {
+          continue
+        }
+        if !allowedModes(for: endpoint).contains(current.approvalMode) {
+          current.approvalMode = defaultMode(for: endpoint)
+          next[endpoint.id] = current
+        }
+      }
+    }
+    selected = next
+  }
+
   @MainActor
   private func loadEndpoints() async {
     isLoading = true
@@ -138,6 +195,7 @@ struct TokenCreateView: View {
     do {
       let client = APIClient(tokenProvider: sessionStore)
       apis = try await client.request("permissions/endpoints")
+      normalizeSelectionsForAllowedModes()
     } catch {
       errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
     }
@@ -183,13 +241,17 @@ struct TokenCreateView: View {
     }
   }
 
-  private func binding(for endpointId: String) -> Binding<PermissionSelection> {
+  private func binding(for endpointId: String, endpoint: PermissionEndpointDTO) -> Binding<PermissionSelection> {
     Binding(
       get: {
-        selected[endpointId] ?? PermissionSelection(enabled: false, approvalMode: .auto)
+        selected[endpointId] ?? PermissionSelection(enabled: false, approvalMode: defaultMode(for: endpoint))
       },
       set: { value in
-        selected[endpointId] = value
+        var next = value
+        if !allowedModes(for: endpoint).contains(next.approvalMode) {
+          next.approvalMode = defaultMode(for: endpoint)
+        }
+        selected[endpointId] = next
       }
     )
   }
@@ -198,7 +260,10 @@ struct TokenCreateView: View {
     var next: [String: PermissionSelection] = [:]
     for api in apis {
       for endpoint in api.endpoints {
-        next[endpoint.id] = PermissionSelection(enabled: true, approvalMode: .notify)
+        next[endpoint.id] = PermissionSelection(
+          enabled: true,
+          approvalMode: preferredMode(for: endpoint, recommended: false)
+        )
       }
     }
     selected = next
@@ -208,12 +273,9 @@ struct TokenCreateView: View {
     var next: [String: PermissionSelection] = [:]
     for api in apis {
       for endpoint in api.endpoints {
-        let method = endpoint.method.uppercased()
-        let danger = endpoint.dangerLevel.uppercased()
-        let isReadLike = method == "GET" || danger == "READ"
         next[endpoint.id] = PermissionSelection(
           enabled: true,
-          approvalMode: isReadLike ? .auto : .notify
+          approvalMode: preferredMode(for: endpoint, recommended: true)
         )
       }
     }
