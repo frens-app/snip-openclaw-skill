@@ -14,6 +14,10 @@ struct HomeView: View {
   @State private var showTokenCreate = false
   @State private var showAllTokens = false
   @State private var selectedTokenId: SelectedTokenRoute?
+  @State private var tools: [ConnectedToolCardModel] = []
+  @State private var isLoadingTools = false
+  @State private var toolsError: String?
+  @State private var connectingToolSlugs: Set<String> = []
 
   var body: some View {
     List {
@@ -23,6 +27,13 @@ struct HomeView: View {
 
       Section("Agents with access") {
         agentPermissionsSection
+          .listRowBackground(Color.clear)
+          .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+          .listRowSeparator(.hidden)
+      }
+
+      Section("Connected Tools") {
+        connectedToolsSection
           .listRowBackground(Color.clear)
           .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
           .listRowSeparator(.hidden)
@@ -234,10 +245,45 @@ struct HomeView: View {
     }
   }
 
+  @ViewBuilder
+  private var connectedToolsSection: some View {
+    let collectionItems = tools.map {
+      $0.isConnected ? ConnectedToolsItem.connected($0) : ConnectedToolsItem.available($0)
+    }
+    let cardWidth = max(140, (UIScreen.main.bounds.width - 56) * 0.5)
+    let rowCount = Int(ceil(Double(max(collectionItems.count, 1)) / 2.0))
+    let collectionHeight = CGFloat(rowCount) * cardWidth + CGFloat(max(0, rowCount - 1)) * 12
+
+    VStack(alignment: .leading, spacing: 12) {
+      if isLoadingTools && tools.isEmpty {
+        ProgressView("Loading tools...")
+          .padding(.horizontal, 2)
+      } else if let toolsError {
+        Text(toolsError)
+          .font(.footnote)
+          .foregroundStyle(.red)
+          .padding(.horizontal, 2)
+      } else if collectionItems.isEmpty {
+        Text("No tools available.")
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
+          .padding(.horizontal, 2)
+      } else {
+        ConnectedToolsCollectionView(items: collectionItems, connectingSlugs: connectingToolSlugs) { selection in
+          handleToolSelection(selection)
+        }
+        .frame(height: collectionHeight)
+      }
+    }
+    .padding(.horizontal, 16)
+    .padding(.vertical, 8)
+  }
+
   @MainActor
   private func loadHomeData() async {
     await loadPendingApprovals()
     await loadAgentPermissions()
+    await loadConnectedTools()
   }
 
   @MainActor
@@ -281,6 +327,47 @@ struct HomeView: View {
   }
 
   @MainActor
+  private func loadConnectedTools() async {
+    isLoadingTools = true
+    toolsError = nil
+    defer { isLoadingTools = false }
+
+    do {
+      let client = APIClient(tokenProvider: sessionStore)
+      let apis: [ApiDTO] = try await client.request("permissions/endpoints")
+      let connections: [ConnectionDTO] = try await client.request("connections")
+
+      let activeConnections = Dictionary(
+        uniqueKeysWithValues: connections
+          .filter { $0.isActive && $0.revokedAt == nil }
+          .map { ($0.apiId, $0) }
+      )
+
+      let connectableTools = apis
+        .map { api in
+          let connection = activeConnections[api.id]
+          return ConnectedToolCardModel(
+            id: api.id,
+            apiSlug: api.slug,
+            name: api.name,
+            iconUrl: api.iconUrl,
+            connectedAt: connection?.createdAt
+          )
+        }
+        .sorted { lhs, rhs in
+          if lhs.isConnected != rhs.isConnected {
+            return lhs.isConnected && !rhs.isConnected
+          }
+          return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+        }
+
+      tools = connectableTools
+    } catch {
+      toolsError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+    }
+  }
+
+  @MainActor
   private func respond(to approval: ApprovalRequestDTO, decision: ApprovalDecision) async {
     isSubmittingApprovalDecision = true
     approvalDecisionError = nil
@@ -313,6 +400,33 @@ struct HomeView: View {
     }
   }
 
+  private func handleToolSelection(_ selection: ConnectedToolsSelection) {
+    switch selection {
+    case .connect(let apiSlug):
+      connectTool(apiSlug)
+    }
+  }
+
+  private func connectTool(_ apiSlug: String) {
+    guard !connectingToolSlugs.contains(apiSlug) else {
+      return
+    }
+
+    Task { @MainActor in
+      connectingToolSlugs.insert(apiSlug)
+      toolsError = nil
+      defer { connectingToolSlugs.remove(apiSlug) }
+
+      do {
+        let oauthService = OAuthService(apiClient: APIClient(tokenProvider: sessionStore))
+        try await oauthService.connect(apiSlug: apiSlug)
+        await loadConnectedTools()
+      } catch {
+        toolsError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+      }
+    }
+  }
+
   private var profileInitial: String {
     let email = sessionStore.user?.email ?? "U"
     guard let first = email.first else {
@@ -327,6 +441,18 @@ struct AgentPermissionCardModel: Identifiable, Hashable {
   let agentName: String
   let connectedAt: Date
   let lastUsedAt: Date?
+}
+
+struct ConnectedToolCardModel: Identifiable, Hashable {
+  let id: String
+  let apiSlug: String
+  let name: String
+  let iconUrl: String?
+  let connectedAt: Date?
+
+  var isConnected: Bool {
+    connectedAt != nil
+  }
 }
 
 private struct SelectedTokenRoute: Identifiable, Hashable {

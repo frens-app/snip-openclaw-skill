@@ -81,6 +81,7 @@ const publicRoutes: FastifyPluginAsync = async (app) => {
         apiSlug: api.slug,
         baseUrl: api.baseUrl,
         authType: api.authType,
+        iconUrl: api.iconUrl,
         endpoints: api.endpoints.map((endpoint) => ({
           endpointSlug: endpoint.slug,
           method: endpoint.method,

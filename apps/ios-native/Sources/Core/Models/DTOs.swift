@@ -16,6 +16,7 @@ struct ConnectionDTO: Codable, Identifiable {
   let apiId: String
   let apiSlug: String
   let apiName: String
+  let apiIconUrl: String?
   let scopes: [String]
   let isActive: Bool
   let revokedAt: Date?
@@ -30,17 +31,52 @@ struct ApiDTO: Codable, Identifiable {
   let slug: String
   let name: String
   let authType: String
+  let iconUrl: String?
 }
 
-struct ApprovalRequestDTO: Codable, Identifiable {
+struct ApprovalRequestDTO: Decodable, Identifiable {
+  private struct ProxiedRequestSummaryDTO: Decodable {
+    let method: String?
+    let requestUrl: String?
+  }
+
   let id: String
   let status: String
   let endpoint: String
   let method: String
   let createdAt: Date
+  let actionSummary: String?
+
+  private enum CodingKeys: String, CodingKey {
+    case id
+    case status
+    case endpoint
+    case method
+    case createdAt
+    case actionSummary
+    case proxiedRequest
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+
+    id = try container.decode(String.self, forKey: .id)
+    status = try container.decode(String.self, forKey: .status)
+    createdAt = try container.decode(Date.self, forKey: .createdAt)
+    actionSummary = try container.decodeIfPresent(String.self, forKey: .actionSummary)
+
+    let proxiedRequest = try container.decodeIfPresent(ProxiedRequestSummaryDTO.self, forKey: .proxiedRequest)
+    method = try container.decodeIfPresent(String.self, forKey: .method)
+      ?? proxiedRequest?.method
+      ?? "REQUEST"
+    endpoint = try container.decodeIfPresent(String.self, forKey: .endpoint)
+      ?? proxiedRequest?.requestUrl
+      ?? actionSummary
+      ?? "Pending approval"
+  }
 }
 
-struct ApprovalListDTO: Codable {
+struct ApprovalListDTO: Decodable {
   let data: [ApprovalRequestDTO]
   let nextCursor: String?
 }

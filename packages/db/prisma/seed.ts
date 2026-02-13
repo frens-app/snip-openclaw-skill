@@ -22,6 +22,7 @@ type SeedApi = {
   name: string
   baseUrl: string
   authType: "oauth2" | "api_key"
+  iconUrl: string
   defaultExecutionLocation: ApiExecutionLocation
   defaultAuthorityMode: ApiAuthorityMode
   oauthConfig?: Record<string, unknown>
@@ -44,6 +45,8 @@ const registry: SeedApi[] = [
     name: "Google Gmail",
     baseUrl: "https://gmail.googleapis.com",
     authType: "oauth2",
+    iconUrl:
+      "https://images.icon-icons.com/2631/PNG/512/gmail_new_logo_icon_159149.png",
     defaultExecutionLocation: ApiExecutionLocation.SERVER_PROVIDER,
     defaultAuthorityMode: ApiAuthorityMode.OAUTH2,
     oauthConfig: {
@@ -107,6 +110,8 @@ const registry: SeedApi[] = [
     name: "Google Calendar",
     baseUrl: "https://www.googleapis.com",
     authType: "oauth2",
+    iconUrl:
+      "https://ssl.gstatic.com/calendar/images/dynamiclogo_2020q4/calendar_13_2x.png",
     defaultExecutionLocation: ApiExecutionLocation.SERVER_PROVIDER,
     defaultAuthorityMode: ApiAuthorityMode.OAUTH2,
     oauthConfig: {
@@ -177,6 +182,8 @@ const registry: SeedApi[] = [
     name: "Apple Reminders",
     baseUrl: "device://eventkit/reminders",
     authType: "api_key",
+    iconUrl:
+      "https://help.apple.com/assets/6901605F8932D743590C1052/6901606051F5017DF90CB67F/en_US/e80a0db07aa2b3fc9a59429945fe082a.png",
     defaultExecutionLocation: ApiExecutionLocation.IOS_DEVICE,
     defaultAuthorityMode: ApiAuthorityMode.DEVICE_PERMISSION,
     endpoints: [
@@ -296,6 +303,7 @@ async function main() {
         name: apiEntry.name,
         baseUrl: apiEntry.baseUrl,
         authType: apiEntry.authType,
+        iconUrl: apiEntry.iconUrl,
         defaultExecutionLocation: apiEntry.defaultExecutionLocation,
         defaultAuthorityMode: apiEntry.defaultAuthorityMode,
         oauthConfig: (apiEntry.oauthConfig as Prisma.InputJsonValue | undefined) ?? Prisma.DbNull
@@ -305,6 +313,7 @@ async function main() {
         name: apiEntry.name,
         baseUrl: apiEntry.baseUrl,
         authType: apiEntry.authType,
+        iconUrl: apiEntry.iconUrl,
         defaultExecutionLocation: apiEntry.defaultExecutionLocation,
         defaultAuthorityMode: apiEntry.defaultAuthorityMode,
         oauthConfig: (apiEntry.oauthConfig as Prisma.InputJsonValue | undefined) ?? Prisma.DbNull

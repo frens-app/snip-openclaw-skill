@@ -11,6 +11,15 @@ enum AgentsAccessSelection {
   case token(String)
 }
 
+enum ConnectedToolsItem: Hashable {
+  case connected(ConnectedToolCardModel)
+  case available(ConnectedToolCardModel)
+}
+
+enum ConnectedToolsSelection {
+  case connect(String)
+}
+
 struct AgentsAccessCollectionView: UIViewRepresentable {
   let items: [AgentsAccessItem]
   let onSelect: (AgentsAccessSelection) -> Void
@@ -208,4 +217,274 @@ final class AgentAccessCell: UICollectionViewCell {
     let index = abs(id.hashValue) % palette.count
     return palette[index].map(\.cgColor)
   }
+}
+
+struct ConnectedToolsCollectionView: UIViewRepresentable {
+  let items: [ConnectedToolsItem]
+  let connectingSlugs: Set<String>
+  let onSelect: (ConnectedToolsSelection) -> Void
+
+  func makeUIView(context: Context) -> UICollectionView {
+    let layout = UICollectionViewFlowLayout()
+    layout.minimumInteritemSpacing = 12
+    layout.minimumLineSpacing = 12
+
+    let collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
+    collectionView.backgroundColor = .clear
+    collectionView.showsHorizontalScrollIndicator = false
+    collectionView.showsVerticalScrollIndicator = false
+    collectionView.isScrollEnabled = false
+    collectionView.dataSource = context.coordinator
+    collectionView.delegate = context.coordinator
+    collectionView.register(ConnectedToolCell.self, forCellWithReuseIdentifier: ConnectedToolCell.reuseID)
+    return collectionView
+  }
+
+  func updateUIView(_ uiView: UICollectionView, context: Context) {
+    context.coordinator.items = items
+    context.coordinator.connectingSlugs = connectingSlugs
+    context.coordinator.onSelect = onSelect
+    uiView.reloadData()
+  }
+
+  func makeCoordinator() -> Coordinator {
+    Coordinator(items: items, connectingSlugs: connectingSlugs, onSelect: onSelect)
+  }
+
+  final class Coordinator: NSObject, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout {
+    var items: [ConnectedToolsItem]
+    var connectingSlugs: Set<String>
+    var onSelect: (ConnectedToolsSelection) -> Void
+
+    init(
+      items: [ConnectedToolsItem],
+      connectingSlugs: Set<String>,
+      onSelect: @escaping (ConnectedToolsSelection) -> Void
+    ) {
+      self.items = items
+      self.connectingSlugs = connectingSlugs
+      self.onSelect = onSelect
+    }
+
+    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
+      items.count
+    }
+
+    func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+      guard let cell = collectionView.dequeueReusableCell(
+        withReuseIdentifier: ConnectedToolCell.reuseID,
+        for: indexPath
+      ) as? ConnectedToolCell else {
+        return UICollectionViewCell()
+      }
+
+      switch items[indexPath.item] {
+      case .connected(let model):
+        cell.configureConnected(model)
+      case .available(let model):
+        cell.configureAvailable(model, isConnecting: connectingSlugs.contains(model.apiSlug)) {
+          self.onSelect(.connect(model.apiSlug))
+        }
+      }
+
+      return cell
+    }
+
+    func collectionView(
+      _ collectionView: UICollectionView,
+      layout collectionViewLayout: UICollectionViewLayout,
+      sizeForItemAt indexPath: IndexPath
+    ) -> CGSize {
+      let availableWidth = collectionView.bounds.width - 12
+      let width = floor(availableWidth / 2)
+      return CGSize(width: width, height: width)
+    }
+  }
+}
+
+final class ConnectedToolCell: UICollectionViewCell {
+  static let reuseID = "ConnectedToolCell"
+
+  private let titleLabel = UILabel()
+  private let statusLabel = UILabel()
+  private let connectButton = UIButton(type: .system)
+  private let iconView = UIImageView()
+  private let gradientLayer = CAGradientLayer()
+  private var iconTask: URLSessionDataTask?
+  private var onConnectTap: (() -> Void)?
+
+  private static let imageCache = NSCache<NSString, UIImage>()
+
+  private static let relativeFormatter: RelativeDateTimeFormatter = {
+    let formatter = RelativeDateTimeFormatter()
+    formatter.unitsStyle = .short
+    return formatter
+  }()
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    setup()
+  }
+
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+
+  override func prepareForReuse() {
+    super.prepareForReuse()
+    iconTask?.cancel()
+    iconTask = nil
+    onConnectTap = nil
+    connectButton.isHidden = false
+    connectButton.isEnabled = true
+    connectButton.configuration?.image = nil
+    connectButton.configuration?.title = "Connect"
+    iconView.image = UIImage(systemName: "puzzlepiece.extension")
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    gradientLayer.frame = contentView.bounds
+  }
+
+  private func setup() {
+    contentView.layer.cornerRadius = 14
+    contentView.layer.masksToBounds = true
+
+    gradientLayer.startPoint = CGPoint(x: 0, y: 0)
+    gradientLayer.endPoint = CGPoint(x: 1, y: 1)
+    contentView.layer.insertSublayer(gradientLayer, at: 0)
+
+    titleLabel.translatesAutoresizingMaskIntoConstraints = false
+    titleLabel.font = .preferredFont(forTextStyle: .headline)
+    titleLabel.numberOfLines = 2
+
+    statusLabel.translatesAutoresizingMaskIntoConstraints = false
+    statusLabel.font = .preferredFont(forTextStyle: .caption1)
+    statusLabel.numberOfLines = 2
+    statusLabel.textAlignment = .center
+
+    iconView.translatesAutoresizingMaskIntoConstraints = false
+    iconView.contentMode = .scaleAspectFit
+    iconView.tintColor = .white
+    iconView.image = UIImage(systemName: "puzzlepiece.extension")
+    iconView.layer.cornerRadius = 8
+    iconView.layer.masksToBounds = true
+
+    titleLabel.textAlignment = .center
+    connectButton.translatesAutoresizingMaskIntoConstraints = false
+    connectButton.configuration = .filled()
+    connectButton.configuration?.title = "Connect"
+    connectButton.configuration?.cornerStyle = .capsule
+    connectButton.addTarget(self, action: #selector(connectTapped), for: .touchUpInside)
+
+    contentView.addSubview(iconView)
+    contentView.addSubview(titleLabel)
+    contentView.addSubview(statusLabel)
+    contentView.addSubview(connectButton)
+
+    NSLayoutConstraint.activate([
+      iconView.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 12),
+      iconView.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
+      iconView.widthAnchor.constraint(equalToConstant: 32),
+      iconView.heightAnchor.constraint(equalToConstant: 32),
+
+      titleLabel.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 12),
+      titleLabel.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -12),
+      titleLabel.topAnchor.constraint(equalTo: iconView.bottomAnchor, constant: 8),
+
+      statusLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
+      statusLabel.trailingAnchor.constraint(equalTo: titleLabel.trailingAnchor),
+      statusLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 10),
+      statusLabel.bottomAnchor.constraint(lessThanOrEqualTo: connectButton.topAnchor, constant: -8),
+      statusLabel.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
+
+      connectButton.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
+      connectButton.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -12)
+    ])
+  }
+
+  func configureConnected(_ model: ConnectedToolCardModel) {
+    gradientLayer.colors = [UIColor.systemTeal.cgColor, UIColor.systemBlue.cgColor]
+
+    titleLabel.textColor = .white
+    statusLabel.textColor = UIColor.white.withAlphaComponent(0.9)
+    iconView.tintColor = .white
+    titleLabel.text = model.name
+    setIcon(urlString: model.iconUrl, fallbackSystemName: "powerplug.fill")
+
+    if let connectedAt = model.connectedAt {
+      let relative = Self.relativeFormatter.localizedString(for: connectedAt, relativeTo: Date())
+      statusLabel.text = "Connected \(relative)"
+    } else {
+      statusLabel.text = "Connected"
+    }
+
+    connectButton.isHidden = false
+    connectButton.isEnabled = false
+    connectButton.configuration?.title = "Connected"
+    connectButton.configuration?.image = UIImage(systemName: "checkmark.circle.fill")
+    connectButton.configuration?.imagePadding = 6
+  }
+
+  func configureAvailable(_ model: ConnectedToolCardModel, isConnecting: Bool, onConnect: @escaping () -> Void) {
+    gradientLayer.colors = [UIColor.secondarySystemBackground.cgColor, UIColor.tertiarySystemBackground.cgColor]
+
+    titleLabel.textColor = .label
+    statusLabel.textColor = .secondaryLabel
+    iconView.tintColor = .secondaryLabel
+    titleLabel.text = model.name
+    statusLabel.text = "Not connected"
+    setIcon(urlString: model.iconUrl, fallbackSystemName: "powerplug.fill")
+
+    onConnectTap = onConnect
+    connectButton.isHidden = false
+    connectButton.isEnabled = !isConnecting
+    connectButton.configuration?.image = nil
+    connectButton.configuration?.title = isConnecting ? "Connecting..." : "Connect"
+  }
+
+  @objc
+  private func connectTapped() {
+    onConnectTap?()
+  }
+
+  private func setIcon(urlString: String?, fallbackSystemName: String) {
+    iconTask?.cancel()
+    iconTask = nil
+    iconView.backgroundColor = UIColor.white.withAlphaComponent(0.18)
+    iconView.image = UIImage(systemName: fallbackSystemName)
+
+    guard
+      let urlString,
+      let url = URL(string: urlString)
+    else {
+      return
+    }
+
+    let cacheKey = NSString(string: urlString)
+    if let cached = Self.imageCache.object(forKey: cacheKey) {
+      iconView.backgroundColor = .clear
+      iconView.image = cached
+      return
+    }
+
+    iconTask = URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
+      guard
+        let self,
+        let data,
+        let image = UIImage(data: data)
+      else {
+        return
+      }
+
+      DispatchQueue.main.async {
+        Self.imageCache.setObject(image, forKey: cacheKey)
+        self.iconView.backgroundColor = .clear
+        self.iconView.image = image
+      }
+    }
+    iconTask?.resume()
+  }
+
 }

@@ -35,6 +35,7 @@ const connectionRoutes: FastifyPluginAsync = async (app) => {
         apiId: connection.apiId,
         apiSlug: connection.api.slug,
         apiName: connection.api.name,
+        apiIconUrl: connection.api.iconUrl,
         scopes: connection.scopes,
         isActive: connection.isActive,
         revokedAt: connection.revokedAt,
