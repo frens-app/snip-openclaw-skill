@@ -44,7 +44,7 @@ enum AuthProvider {
 // Where an API call is executed.
 // - SERVER_PROVIDER: backend calls the provider directly
 // - IOS_DEVICE: request must be routed to a registered iOS device
-enum ApiExecutionMode {
+enum ApiExecutionLocation {
   SERVER_PROVIDER
   IOS_DEVICE
 }
@@ -79,7 +79,7 @@ model Api {
   oauthConfig          Json?            @map("oauth_config")
   iconUrl              String?          @map("icon_url")
   // API-level defaults; endpoints can override when needed.
-  defaultExecutionMode ApiExecutionMode @default(SERVER_PROVIDER) @map("default_execution_mode")
+  defaultExecutionLocation ApiExecutionLocation @default(SERVER_PROVIDER) @map("default_execution_location")
   defaultAuthorityMode ApiAuthorityMode @default(OAUTH2) @map("default_authority_mode")
   createdAt            DateTime         @default(now()) @map("created_at")
 
@@ -102,8 +102,8 @@ model ApiEndpoint {
   // Allowed approval choices for this endpoint. Some endpoints may disallow AUTO.
   validApprovalModes  ApprovalMode[] @default([AUTO, NOTIFY, BLOCK]) @map("valid_approval_modes")
   // Optional endpoint override.
-  // If null, inherit from Api.defaultExecutionMode/defaultAuthorityMode.
-  executionMode       ApiExecutionMode? @map("execution_mode")
+  // If null, inherit from Api.defaultExecutionLocation/defaultAuthorityMode.
+  executionLocation       ApiExecutionLocation? @map("execution_location")
   authorityMode       ApiAuthorityMode? @map("authority_mode")
   createdAt           DateTime     @default(now()) @map("created_at")
 

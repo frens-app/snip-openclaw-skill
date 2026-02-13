@@ -4,7 +4,7 @@ import {
   ApprovalMode,
   DangerLevel,
   Prisma,
-  ApiExecutionMode,
+  ApiExecutionLocation,
   ApiAuthorityMode
 } from "@prisma/client"
 import { Pool } from "pg"
@@ -22,7 +22,7 @@ type SeedApi = {
   name: string
   baseUrl: string
   authType: "oauth2" | "api_key"
-  defaultExecutionMode: ApiExecutionMode
+  defaultExecutionLocation: ApiExecutionLocation
   defaultAuthorityMode: ApiAuthorityMode
   oauthConfig?: Record<string, unknown>
   endpoints: {
@@ -33,7 +33,7 @@ type SeedApi = {
     dangerLevel: DangerLevel
     defaultApprovalMode: ApprovalMode
     validApprovalModes: ApprovalMode[]
-    executionMode: ApiExecutionMode
+    executionLocation: ApiExecutionLocation
     authorityMode: ApiAuthorityMode
   }[]
 }
@@ -44,7 +44,7 @@ const registry: SeedApi[] = [
     name: "Google Gmail",
     baseUrl: "https://gmail.googleapis.com",
     authType: "oauth2",
-    defaultExecutionMode: ApiExecutionMode.SERVER_PROVIDER,
+    defaultExecutionLocation: ApiExecutionLocation.SERVER_PROVIDER,
     defaultAuthorityMode: ApiAuthorityMode.OAUTH2,
     oauthConfig: {
       authUrl: "https://accounts.google.com/o/oauth2/v2/auth",
@@ -64,7 +64,7 @@ const registry: SeedApi[] = [
         dangerLevel: DangerLevel.READ,
         defaultApprovalMode: ApprovalMode.AUTO,
         validApprovalModes: [ApprovalMode.AUTO, ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
-        executionMode: ApiExecutionMode.SERVER_PROVIDER,
+        executionLocation: ApiExecutionLocation.SERVER_PROVIDER,
         authorityMode: ApiAuthorityMode.OAUTH2
       },
       {
@@ -75,7 +75,7 @@ const registry: SeedApi[] = [
         dangerLevel: DangerLevel.READ,
         defaultApprovalMode: ApprovalMode.AUTO,
         validApprovalModes: [ApprovalMode.AUTO, ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
-        executionMode: ApiExecutionMode.SERVER_PROVIDER,
+        executionLocation: ApiExecutionLocation.SERVER_PROVIDER,
         authorityMode: ApiAuthorityMode.OAUTH2
       },
       {
@@ -86,7 +86,7 @@ const registry: SeedApi[] = [
         dangerLevel: DangerLevel.WRITE,
         defaultApprovalMode: ApprovalMode.NOTIFY,
         validApprovalModes: [ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
-        executionMode: ApiExecutionMode.SERVER_PROVIDER,
+        executionLocation: ApiExecutionLocation.SERVER_PROVIDER,
         authorityMode: ApiAuthorityMode.OAUTH2
       },
       {
@@ -97,7 +97,7 @@ const registry: SeedApi[] = [
         dangerLevel: DangerLevel.DELETE,
         defaultApprovalMode: ApprovalMode.NOTIFY,
         validApprovalModes: [ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
-        executionMode: ApiExecutionMode.SERVER_PROVIDER,
+        executionLocation: ApiExecutionLocation.SERVER_PROVIDER,
         authorityMode: ApiAuthorityMode.OAUTH2
       }
     ]
@@ -107,7 +107,7 @@ const registry: SeedApi[] = [
     name: "Google Calendar",
     baseUrl: "https://www.googleapis.com",
     authType: "oauth2",
-    defaultExecutionMode: ApiExecutionMode.SERVER_PROVIDER,
+    defaultExecutionLocation: ApiExecutionLocation.SERVER_PROVIDER,
     defaultAuthorityMode: ApiAuthorityMode.OAUTH2,
     oauthConfig: {
       authUrl: "https://accounts.google.com/o/oauth2/v2/auth",
@@ -123,7 +123,7 @@ const registry: SeedApi[] = [
         dangerLevel: DangerLevel.READ,
         defaultApprovalMode: ApprovalMode.AUTO,
         validApprovalModes: [ApprovalMode.AUTO, ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
-        executionMode: ApiExecutionMode.SERVER_PROVIDER,
+        executionLocation: ApiExecutionLocation.SERVER_PROVIDER,
         authorityMode: ApiAuthorityMode.OAUTH2
       },
       {
@@ -134,7 +134,7 @@ const registry: SeedApi[] = [
         dangerLevel: DangerLevel.READ,
         defaultApprovalMode: ApprovalMode.AUTO,
         validApprovalModes: [ApprovalMode.AUTO, ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
-        executionMode: ApiExecutionMode.SERVER_PROVIDER,
+        executionLocation: ApiExecutionLocation.SERVER_PROVIDER,
         authorityMode: ApiAuthorityMode.OAUTH2
       },
       {
@@ -145,7 +145,7 @@ const registry: SeedApi[] = [
         dangerLevel: DangerLevel.WRITE,
         defaultApprovalMode: ApprovalMode.NOTIFY,
         validApprovalModes: [ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
-        executionMode: ApiExecutionMode.SERVER_PROVIDER,
+        executionLocation: ApiExecutionLocation.SERVER_PROVIDER,
         authorityMode: ApiAuthorityMode.OAUTH2
       },
       {
@@ -156,7 +156,7 @@ const registry: SeedApi[] = [
         dangerLevel: DangerLevel.UPDATE,
         defaultApprovalMode: ApprovalMode.NOTIFY,
         validApprovalModes: [ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
-        executionMode: ApiExecutionMode.SERVER_PROVIDER,
+        executionLocation: ApiExecutionLocation.SERVER_PROVIDER,
         authorityMode: ApiAuthorityMode.OAUTH2
       },
       {
@@ -167,7 +167,7 @@ const registry: SeedApi[] = [
         dangerLevel: DangerLevel.DELETE,
         defaultApprovalMode: ApprovalMode.NOTIFY,
         validApprovalModes: [ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
-        executionMode: ApiExecutionMode.SERVER_PROVIDER,
+        executionLocation: ApiExecutionLocation.SERVER_PROVIDER,
         authorityMode: ApiAuthorityMode.OAUTH2
       }
     ]
@@ -177,7 +177,7 @@ const registry: SeedApi[] = [
     name: "Apple Reminders",
     baseUrl: "device://eventkit/reminders",
     authType: "api_key",
-    defaultExecutionMode: ApiExecutionMode.IOS_DEVICE,
+    defaultExecutionLocation: ApiExecutionLocation.IOS_DEVICE,
     defaultAuthorityMode: ApiAuthorityMode.DEVICE_PERMISSION,
     endpoints: [
       {
@@ -188,7 +188,7 @@ const registry: SeedApi[] = [
         dangerLevel: DangerLevel.READ,
         defaultApprovalMode: ApprovalMode.NOTIFY,
         validApprovalModes: [ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
-        executionMode: ApiExecutionMode.IOS_DEVICE,
+        executionLocation: ApiExecutionLocation.IOS_DEVICE,
         authorityMode: ApiAuthorityMode.DEVICE_PERMISSION
       },
       {
@@ -199,7 +199,7 @@ const registry: SeedApi[] = [
         dangerLevel: DangerLevel.READ,
         defaultApprovalMode: ApprovalMode.NOTIFY,
         validApprovalModes: [ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
-        executionMode: ApiExecutionMode.IOS_DEVICE,
+        executionLocation: ApiExecutionLocation.IOS_DEVICE,
         authorityMode: ApiAuthorityMode.DEVICE_PERMISSION
       },
       {
@@ -210,7 +210,7 @@ const registry: SeedApi[] = [
         dangerLevel: DangerLevel.READ,
         defaultApprovalMode: ApprovalMode.NOTIFY,
         validApprovalModes: [ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
-        executionMode: ApiExecutionMode.IOS_DEVICE,
+        executionLocation: ApiExecutionLocation.IOS_DEVICE,
         authorityMode: ApiAuthorityMode.DEVICE_PERMISSION
       },
       {
@@ -221,7 +221,7 @@ const registry: SeedApi[] = [
         dangerLevel: DangerLevel.WRITE,
         defaultApprovalMode: ApprovalMode.NOTIFY,
         validApprovalModes: [ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
-        executionMode: ApiExecutionMode.IOS_DEVICE,
+        executionLocation: ApiExecutionLocation.IOS_DEVICE,
         authorityMode: ApiAuthorityMode.DEVICE_PERMISSION
       },
       {
@@ -232,7 +232,7 @@ const registry: SeedApi[] = [
         dangerLevel: DangerLevel.UPDATE,
         defaultApprovalMode: ApprovalMode.NOTIFY,
         validApprovalModes: [ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
-        executionMode: ApiExecutionMode.IOS_DEVICE,
+        executionLocation: ApiExecutionLocation.IOS_DEVICE,
         authorityMode: ApiAuthorityMode.DEVICE_PERMISSION
       },
       {
@@ -243,7 +243,7 @@ const registry: SeedApi[] = [
         dangerLevel: DangerLevel.UPDATE,
         defaultApprovalMode: ApprovalMode.NOTIFY,
         validApprovalModes: [ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
-        executionMode: ApiExecutionMode.IOS_DEVICE,
+        executionLocation: ApiExecutionLocation.IOS_DEVICE,
         authorityMode: ApiAuthorityMode.DEVICE_PERMISSION
       },
       {
@@ -254,7 +254,7 @@ const registry: SeedApi[] = [
         dangerLevel: DangerLevel.DELETE,
         defaultApprovalMode: ApprovalMode.NOTIFY,
         validApprovalModes: [ApprovalMode.NOTIFY, ApprovalMode.BLOCK],
-        executionMode: ApiExecutionMode.IOS_DEVICE,
+        executionLocation: ApiExecutionLocation.IOS_DEVICE,
         authorityMode: ApiAuthorityMode.DEVICE_PERMISSION
       }
     ]
@@ -296,7 +296,7 @@ async function main() {
         name: apiEntry.name,
         baseUrl: apiEntry.baseUrl,
         authType: apiEntry.authType,
-        defaultExecutionMode: apiEntry.defaultExecutionMode,
+        defaultExecutionLocation: apiEntry.defaultExecutionLocation,
         defaultAuthorityMode: apiEntry.defaultAuthorityMode,
         oauthConfig: (apiEntry.oauthConfig as Prisma.InputJsonValue | undefined) ?? Prisma.DbNull
       },
@@ -305,7 +305,7 @@ async function main() {
         name: apiEntry.name,
         baseUrl: apiEntry.baseUrl,
         authType: apiEntry.authType,
-        defaultExecutionMode: apiEntry.defaultExecutionMode,
+        defaultExecutionLocation: apiEntry.defaultExecutionLocation,
         defaultAuthorityMode: apiEntry.defaultAuthorityMode,
         oauthConfig: (apiEntry.oauthConfig as Prisma.InputJsonValue | undefined) ?? Prisma.DbNull
       }
@@ -326,7 +326,7 @@ async function main() {
           description: endpoint.description,
           defaultApprovalMode: endpoint.defaultApprovalMode,
           validApprovalModes: endpoint.validApprovalModes,
-          executionMode: endpoint.executionMode,
+          executionLocation: endpoint.executionLocation,
           authorityMode: endpoint.authorityMode
         },
         create: {
@@ -338,7 +338,7 @@ async function main() {
           description: endpoint.description,
           defaultApprovalMode: endpoint.defaultApprovalMode,
           validApprovalModes: endpoint.validApprovalModes,
-          executionMode: endpoint.executionMode,
+          executionLocation: endpoint.executionLocation,
           authorityMode: endpoint.authorityMode
         }
       })

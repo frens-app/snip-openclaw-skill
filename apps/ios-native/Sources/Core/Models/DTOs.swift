@@ -42,11 +42,12 @@ struct ApprovalRequestDTO: Codable, Identifiable {
 
 struct ApprovalListDTO: Codable {
   let data: [ApprovalRequestDTO]
+  let nextCursor: String?
 }
 
 enum ApprovalDecision: String, Codable {
-  case approved
-  case denied
+  case approved = "APPROVED"
+  case denied = "DENIED"
 }
 
 struct AgentTokenDTO: Codable, Identifiable {

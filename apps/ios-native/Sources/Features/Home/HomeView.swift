@@ -2,6 +2,12 @@ import SwiftUI
 
 struct HomeView: View {
   @EnvironmentObject private var sessionStore: SessionStore
+  @State private var pendingApprovals: [ApprovalRequestDTO] = []
+  @State private var isLoadingApprovals = false
+  @State private var approvalsError: String?
+  @State private var selectedApproval: ApprovalRequestDTO?
+  @State private var isSubmittingApprovalDecision = false
+  @State private var approvalDecisionError: String?
   @State private var agentPermissions: [AgentPermissionCardModel] = []
   @State private var isLoadingAgentPermissions = false
   @State private var agentPermissionsError: String?
@@ -11,6 +17,10 @@ struct HomeView: View {
 
   var body: some View {
     List {
+      Section("Pending approvals") {
+        pendingApprovalsSection
+      }
+
       Section("Agents with access") {
         agentPermissionsSection
           .listRowBackground(Color.clear)
@@ -44,11 +54,132 @@ struct HomeView: View {
       }
     }
     .task {
-      await loadAgentPermissions()
+      await loadHomeData()
     }
     .refreshable {
-      await loadAgentPermissions()
+      await loadHomeData()
     }
+    .sheet(item: $selectedApproval) { approval in
+      approvalSheet(for: approval)
+    }
+  }
+
+  @ViewBuilder
+  private var pendingApprovalsSection: some View {
+    if isLoadingApprovals && pendingApprovals.isEmpty {
+      ProgressView("Loading pending approvals...")
+    } else if let approvalsError {
+      Text(approvalsError)
+        .font(.footnote)
+        .foregroundStyle(.red)
+    } else if pendingApprovals.isEmpty {
+      Text("No pending approvals.")
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+    } else {
+      ForEach(pendingApprovals) { approval in
+        Button {
+          approvalDecisionError = nil
+          selectedApproval = approval
+        } label: {
+          HStack(spacing: 12) {
+            Image(systemName: "checkmark.shield")
+              .foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 4) {
+              Text("\(approval.method.uppercased()) \(approval.endpoint)")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(2)
+              Text(approval.createdAt, style: .relative)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Image(systemName: "chevron.right")
+              .font(.footnote.weight(.semibold))
+              .foregroundStyle(.tertiary)
+          }
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+      }
+    }
+  }
+
+  @ViewBuilder
+  private func approvalSheet(for approval: ApprovalRequestDTO) -> some View {
+    VStack(alignment: .leading, spacing: 16) {
+      Capsule()
+        .fill(Color.secondary.opacity(0.25))
+        .frame(width: 36, height: 5)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 8)
+
+      Text("Approval needed")
+        .font(.headline)
+
+      VStack(alignment: .leading, spacing: 8) {
+        Label {
+          Text("\(approval.method.uppercased()) \(approval.endpoint)")
+            .font(.subheadline.weight(.semibold))
+            .lineLimit(3)
+        } icon: {
+          Image(systemName: "network")
+            .foregroundStyle(.secondary)
+        }
+
+        Label {
+          Text("Requested \(approval.createdAt, style: .relative)")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+        } icon: {
+          Image(systemName: "clock")
+            .foregroundStyle(.secondary)
+        }
+      }
+
+      if let approvalDecisionError {
+        Text(approvalDecisionError)
+          .font(.footnote)
+          .foregroundStyle(.red)
+      }
+
+      HStack(spacing: 12) {
+        Button {
+          Task {
+            await respond(to: approval, decision: .denied)
+          }
+        } label: {
+          Text("Decline")
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .tint(.red)
+        .disabled(isSubmittingApprovalDecision)
+
+        Button {
+          Task {
+            await respond(to: approval, decision: .approved)
+          }
+        } label: {
+          if isSubmittingApprovalDecision {
+            ProgressView()
+              .frame(maxWidth: .infinity)
+          } else {
+            Text("Approve")
+              .frame(maxWidth: .infinity)
+          }
+        }
+        .buttonStyle(.borderedProminent)
+        .disabled(isSubmittingApprovalDecision)
+      }
+      .padding(.top, 4)
+
+      Spacer(minLength: 0)
+    }
+    .padding(.horizontal, 20)
+    .presentationDetents([.height(290)])
+    .presentationDragIndicator(.hidden)
   }
 
   @ViewBuilder
@@ -104,6 +235,27 @@ struct HomeView: View {
   }
 
   @MainActor
+  private func loadHomeData() async {
+    await loadPendingApprovals()
+    await loadAgentPermissions()
+  }
+
+  @MainActor
+  private func loadPendingApprovals() async {
+    isLoadingApprovals = true
+    approvalsError = nil
+    defer { isLoadingApprovals = false }
+
+    do {
+      let client = APIClient(tokenProvider: sessionStore)
+      let list: ApprovalListDTO = try await client.request("approvals?status=PENDING&limit=10")
+      pendingApprovals = list.data
+    } catch {
+      approvalsError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+    }
+  }
+
+  @MainActor
   private func loadAgentPermissions() async {
     isLoadingAgentPermissions = true
     agentPermissionsError = nil
@@ -125,6 +277,30 @@ struct HomeView: View {
         }
     } catch {
       agentPermissionsError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+    }
+  }
+
+  @MainActor
+  private func respond(to approval: ApprovalRequestDTO, decision: ApprovalDecision) async {
+    isSubmittingApprovalDecision = true
+    approvalDecisionError = nil
+    defer { isSubmittingApprovalDecision = false }
+
+    struct ApprovalDecisionPayload: Encodable {
+      let decision: String
+    }
+
+    do {
+      let client = APIClient(tokenProvider: sessionStore)
+      let _: ApprovalRequestDTO = try await client.request(
+        "approvals/\(approval.id)/respond",
+        method: "POST",
+        body: ApprovalDecisionPayload(decision: decision.rawValue)
+      )
+      pendingApprovals.removeAll { $0.id == approval.id }
+      selectedApproval = nil
+    } catch {
+      approvalDecisionError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
     }
   }
 

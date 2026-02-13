@@ -27,7 +27,10 @@ final class APIClient {
     body: Body? = nil,
     token: String? = nil
   ) async throws -> T {
-    var request = URLRequest(url: baseURL.appendingPathComponent(path))
+    guard let url = URL(string: path, relativeTo: baseURL)?.absoluteURL else {
+      throw APIError(message: "Invalid request path: \(path)", code: nil)
+    }
+    var request = URLRequest(url: url)
     request.httpMethod = method
 
     let authToken = token ?? tokenProvider?.authToken
