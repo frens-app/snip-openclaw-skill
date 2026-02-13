@@ -23,8 +23,8 @@ const publicRoutes: FastifyPluginAsync = async (app) => {
       apiBaseUrl: config.apiBaseUrl,
       auth: {
         type: "bearer",
-        header: "Authorization: Bearer gw_<token>",
-        tokenPrefix: "gw_",
+        header: "Authorization: Bearer snip_<token>",
+        tokenPrefix: "snip_",
         notes: [
           "Tokens are opaque and user-scoped.",
           "Use GET /proxy/permissions to discover allowed actions before calling POST /proxy."
@@ -93,15 +93,15 @@ const publicRoutes: FastifyPluginAsync = async (app) => {
       examples: [
         {
           name: "List permissions",
-          curl: "curl -H 'Authorization: Bearer gw_xxx' https://api.snip.app/proxy/permissions"
+          curl: "curl -H 'Authorization: Bearer snip_xxx' https://api.snip.app/proxy/permissions"
         },
         {
           name: "Proxy request",
-          curl: "curl -X POST https://api.snip.app/proxy -H 'Authorization: Bearer gw_xxx' -H 'Content-Type: application/json' -d '{\"endpoint\":\"/v1/me/playlists\",\"method\":\"GET\"}'"
+          curl: "curl -X POST https://api.snip.app/proxy -H 'Authorization: Bearer snip_xxx' -H 'Content-Type: application/json' -d '{\"endpoint\":\"/v1/me/playlists\",\"method\":\"GET\"}'"
         },
         {
           name: "Create Google Calendar event",
-          curl: "curl -X POST https://api.snip.app/proxy -H 'Authorization: Bearer gw_xxx' -H 'Content-Type: application/json' -d '{\"endpoint\":\"/calendar/v3/calendars/primary/events\",\"method\":\"POST\",\"query\":{\"sendUpdates\":\"all\"},\"body\":{\"summary\":\"Snip demo\",\"description\":\"Created via Snip proxy\",\"start\":{\"dateTime\":\"2026-02-20T10:00:00-05:00\",\"timeZone\":\"America/New_York\"},\"end\":{\"dateTime\":\"2026-02-20T10:30:00-05:00\",\"timeZone\":\"America/New_York\"}}}'"
+          curl: "curl -X POST https://api.snip.app/proxy -H 'Authorization: Bearer snip_xxx' -H 'Content-Type: application/json' -d '{\"endpoint\":\"/calendar/v3/calendars/primary/events\",\"method\":\"POST\",\"query\":{\"sendUpdates\":\"all\"},\"body\":{\"summary\":\"Snip demo\",\"description\":\"Created via Snip proxy\",\"start\":{\"dateTime\":\"2026-02-20T10:00:00-05:00\",\"timeZone\":\"America/New_York\"},\"end\":{\"dateTime\":\"2026-02-20T10:30:00-05:00\",\"timeZone\":\"America/New_York\"}}}'"
         }
       ]
     }

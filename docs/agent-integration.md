@@ -1,6 +1,6 @@
 # Snip Agent Integration
 
-Snip is an API permission gateway for AI agents. Agents call Snip's `/proxy` endpoint using an opaque token (`gw_...`) instead of calling upstream APIs directly.
+Snip is an API permission gateway for AI agents. Agents call Snip's `/proxy` endpoint using an opaque token (`snip_...`) instead of calling upstream APIs directly.
 
 ## Base URL
 
@@ -12,7 +12,7 @@ Snip is an API permission gateway for AI agents. Agents call Snip's `/proxy` end
 Pass the agent token in the `Authorization` header:
 
 ```bash
-Authorization: Bearer gw_xxxxxxxxxxxxxxxxx
+Authorization: Bearer snip_xxxxxxxxxxxxxxxxx
 ```
 
 ## 1) Discover permissions first
@@ -21,7 +21,7 @@ Authorization: Bearer gw_xxxxxxxxxxxxxxxxx
 
 ```bash
 curl -X GET "https://api.gateway.app/proxy/permissions" \
-  -H "Authorization: Bearer gw_your_agent_token"
+  -H "Authorization: Bearer snip_your_agent_token"
 ```
 
 ### Response
@@ -67,7 +67,7 @@ curl -X GET "https://api.gateway.app/proxy/permissions" \
 
 ```bash
 curl -X POST "https://api.gateway.app/proxy" \
-  -H "Authorization: Bearer gw_your_agent_token" \
+  -H "Authorization: Bearer snip_your_agent_token" \
   -H "Content-Type: application/json" \
   -d '{
     "endpoint": "/gmail/v1/users/me/messages",

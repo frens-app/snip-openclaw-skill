@@ -187,6 +187,11 @@ async function resolveProxyRequest(agentOpaqueToken: string, request: ProxyReque
     }
   }
 
+  await prisma.agentToken.update({
+    where: { id: agentToken.id },
+    data: { lastUsedAt: new Date() }
+  })
+
   if (agentToken.isRevoked) {
     return {
       kind: "error",

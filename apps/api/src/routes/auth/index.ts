@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync } from "fastify"
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify"
 import { AuthProvider, prisma } from "@snip/db"
 import { verifyAppleIdToken, verifyGoogleIdToken } from "../../services/oidc.service.js"
 
@@ -129,7 +129,7 @@ async function upsertIdentityUser(input: {
 }
 
 const authRoutes: FastifyPluginAsync = async (app) => {
-  app.post("/oauth/google", async (request, reply) => {
+  const handleGoogleAuth = async (request: FastifyRequest, reply: FastifyReply) => {
     const body = request.body as { idToken?: string; name?: string }
     const authDebugEnabled = process.env.AUTH_DEBUG === "true"
 
@@ -168,10 +168,10 @@ const authRoutes: FastifyPluginAsync = async (app) => {
         message: error instanceof Error ? error.message : "Invalid Google token"
       })
     }
-  })
+  }
 
-  app.post("/oauth/apple", async (request, reply) => {
-    const body = request.body as { idToken?: string; name?: string }
+  const handleAppleAuth = async (request: FastifyRequest, reply: FastifyReply) => {
+    const body = request.body as { idToken?: string; name?: string; nonce?: string }
     const authDebugEnabled = process.env.AUTH_DEBUG === "true"
 
     if (!body?.idToken) {
@@ -180,6 +180,9 @@ const authRoutes: FastifyPluginAsync = async (app) => {
 
     try {
       const identity = await verifyAppleIdToken(body.idToken)
+      if (body.nonce && identity.nonce && body.nonce !== identity.nonce) {
+        return reply.status(401).send({ message: "Invalid Apple token nonce" })
+      }
       const user = await upsertIdentityUser({
         provider: "APPLE",
         subject: identity.subject,
@@ -202,7 +205,13 @@ const authRoutes: FastifyPluginAsync = async (app) => {
         message: error instanceof Error ? error.message : "Invalid Apple token"
       })
     }
-  })
+  }
+
+  app.post("/oauth/google", handleGoogleAuth)
+  app.post("/google", handleGoogleAuth)
+
+  app.post("/oauth/apple", handleAppleAuth)
+  app.post("/apple", handleAppleAuth)
 
   app.get(
     "/me",

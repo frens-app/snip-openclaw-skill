@@ -6,6 +6,7 @@ Snip is an API gateway permission layer for AI agents.
 
 - `apps/api`: Fastify API server
 - `apps/mobile`: Expo React Native app
+- `apps/ios-native`: SwiftUI native iOS app
 - `apps/docs`: Next.js docs site (human-readable docs)
 - `packages/shared`: shared types/constants
 - `packages/db`: Prisma schema and client package
@@ -19,6 +20,7 @@ yarn install
 2. Configure env files:
 - `apps/api/.env` (copy from `.env.example`)
 - `apps/mobile/.env` (copy from `.env.example`)
+- `apps/ios-native/Config/Debug.xcconfig` (set `API_BASE_URL`, Google client IDs)
 3. Start everything from root (recommended):
 ```bash
 yarn dev
@@ -47,6 +49,12 @@ yarn infra:logs
 yarn docs:dev
 ```
 Docs app runs on `http://localhost:3002` and reads API docs from `NEXT_PUBLIC_API_BASE_URL/public/llm-docs/v1`.
+
+7. Native iOS bootstrap:
+```bash
+xcodegen generate --spec apps/ios-native/project.yml
+```
+Then open `apps/ios-native/SnipNative.xcodeproj` in Xcode.
 
 ## Core Endpoints
 

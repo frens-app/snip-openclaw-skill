@@ -10,6 +10,7 @@ export type VerifiedIdentity = {
   email?: string
   emailVerified?: boolean
   name?: string
+  nonce?: string
 }
 
 function requireAudience(audiences: string[], provider: "Google" | "Apple") {
@@ -78,6 +79,7 @@ export async function verifyAppleIdToken(idToken: string): Promise<VerifiedIdent
   return {
     subject: String(payload.sub),
     ...(typeof payload.email === "string" ? { email: payload.email.toLowerCase() } : {}),
-    emailVerified: payload.email_verified === "true" || payload.email_verified === true
+    emailVerified: payload.email_verified === "true" || payload.email_verified === true,
+    ...(typeof payload.nonce === "string" ? { nonce: payload.nonce } : {})
   }
 }

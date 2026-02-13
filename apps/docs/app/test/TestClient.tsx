@@ -143,7 +143,7 @@ export function TestClient() {
           id="token"
           value={token}
           onChange={(event) => setToken(event.target.value)}
-          placeholder="gw_..."
+          placeholder="snip_..."
           rows={4}
           style={{
             width: "100%",

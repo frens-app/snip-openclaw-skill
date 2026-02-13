@@ -3,7 +3,7 @@
   "description": "Proxy API requests through the user's Snip permission layer. Call GET /proxy/permissions first to discover allowed actions.",
   "auth": {
     "type": "bearer",
-    "instructions": "Use the user's Snip token in Authorization: Bearer gw_..."
+    "instructions": "Use the user's Snip token in Authorization: Bearer snip_..."
   },
   "endpoints": {
     "permissions": {

@@ -32,7 +32,8 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
         }[]
       }
 
-      if (!body?.label) {
+      const label = body?.label?.trim()
+      if (!label) {
         return reply.status(400).send({ message: "label is required" })
       }
 
@@ -60,7 +61,7 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
         data: {
           userId: request.authUser.userId,
           token: opaqueToken,
-          label: body.label.trim(),
+          label,
           platform: body.platform ?? null,
           expiresAt: toDateOrNull(body.expiresAt),
           permissions: {
@@ -90,6 +91,7 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
         label: created.label,
         platform: created.platform,
         expiresAt: created.expiresAt,
+        lastUsedAt: created.lastUsedAt,
         isRevoked: created.isRevoked,
         createdAt: created.createdAt,
         permissions: created.permissions.map((permission) => ({
@@ -145,6 +147,7 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
         label: token.label,
         platform: token.platform,
         expiresAt: token.expiresAt,
+        lastUsedAt: token.lastUsedAt,
         isRevoked: token.isRevoked,
         createdAt: token.createdAt,
         requestCount: token._count.requests,
@@ -202,6 +205,7 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
         label: token.label,
         platform: token.platform,
         expiresAt: token.expiresAt,
+        lastUsedAt: token.lastUsedAt,
         isRevoked: token.isRevoked,
         createdAt: token.createdAt,
         permissions: token.permissions.map((permission) => ({
@@ -243,6 +247,49 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
       })
 
       return { ok: true }
+    }
+  )
+
+  app.put(
+    "/:id",
+    {
+      preHandler: [app.authenticate]
+    },
+    async (request, reply) => {
+      if (!request.authUser) {
+        return reply.status(401).send({ message: "Unauthorized" })
+      }
+
+      const { id } = request.params as { id: string }
+      const body = request.body as { label?: string | null }
+
+      const token = await prisma.agentToken.findUnique({
+        where: { id }
+      })
+
+      if (!token || token.userId !== request.authUser.userId) {
+        return reply.status(404).send({ message: "Token not found" })
+      }
+
+      const label = body.label?.trim()
+      if (!label) {
+        return reply.status(400).send({ message: "label is required" })
+      }
+
+      const updated = await prisma.agentToken.update({
+        where: { id },
+        data: { label }
+      })
+
+      return {
+        id: updated.id,
+        label: updated.label,
+        platform: updated.platform,
+        expiresAt: updated.expiresAt,
+        lastUsedAt: updated.lastUsedAt,
+        isRevoked: updated.isRevoked,
+        createdAt: updated.createdAt
+      }
     }
   )
 

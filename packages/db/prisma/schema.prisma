@@ -126,6 +126,7 @@ model AgentToken {
   label     String
   platform  String?
   expiresAt DateTime? @map("expires_at")
+  lastUsedAt DateTime? @map("last_used_at")
   isRevoked Boolean   @default(false) @map("is_revoked")
   createdAt DateTime  @default(now()) @map("created_at")
 

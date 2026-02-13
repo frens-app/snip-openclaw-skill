@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto"
 
 export function generateAgentToken(): string {
-  return `gw_${randomBytes(48).toString("hex")}`
+  return `snip_${randomBytes(48).toString("hex")}`
 }
 
 export function generateVerificationCode(): string {
