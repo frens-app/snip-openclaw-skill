@@ -9,6 +9,7 @@ import type {
 import { createApprovalRequest, waitForApproval } from "./approval.service.js"
 import { matchesPath } from "../lib/endpointMatcher.js"
 import { encryptionService } from "./encryption.service.js"
+import { googleAuthManager } from "./google-auth.service.js"
 
 function normalizeEndpoint(endpoint: string): string {
   if (!endpoint.startsWith("/")) {
@@ -326,6 +327,7 @@ async function callUpstream(options: {
   responseBody: Record<string, unknown> | null
   result: ProxyResult
   resultReason: string
+  upstreamStatus?: number
 }> {
   const url = new URL(options.endpointPath, options.baseUrl)
 
@@ -359,7 +361,8 @@ async function callUpstream(options: {
         requestUrl: url.toString(),
         responseBody,
         result: "UPSTREAM_ERROR",
-        resultReason: resultReason("UPSTREAM_ERROR", response.status)
+        resultReason: resultReason("UPSTREAM_ERROR", response.status),
+        upstreamStatus: response.status
       }
     }
 
@@ -367,7 +370,8 @@ async function callUpstream(options: {
       requestUrl: url.toString(),
       responseBody,
       result: "SUCCESS",
-      resultReason: resultReason("SUCCESS")
+      resultReason: resultReason("SUCCESS"),
+      upstreamStatus: response.status
     }
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") {
@@ -438,20 +442,36 @@ export async function processProxyRequest(
     })
   }
 
+  const isGoogleApi = permission.endpoint.api.slug.startsWith("google")
   let accessToken: string
-  try {
-    accessToken = encryptionService.decrypt(
-      Buffer.from(connection.encryptedToken),
-      Buffer.from(connection.tokenIv)
-    )
-  } catch {
-    return toProxyResponse({
-      requestUrl: endpointPath,
-      requestBody: request.body,
-      responseBody: null,
-      result: "UPSTREAM_ERROR",
-      resultReason: "Failed to decrypt upstream access token"
-    })
+
+  if (isGoogleApi) {
+    const authResult = await googleAuthManager.getValidAccessToken(connection, permission.endpoint.api)
+    if (!authResult.connectionIsUsable || !authResult.accessToken) {
+      return toProxyResponse({
+        requestUrl: endpointPath,
+        requestBody: request.body,
+        responseBody: null,
+        result: "UPSTREAM_ERROR",
+        resultReason: "Google OAuth connection is no longer valid. Reconnect the account."
+      })
+    }
+    accessToken = authResult.accessToken
+  } else {
+    try {
+      accessToken = encryptionService.decrypt(
+        Buffer.from(connection.encryptedToken),
+        Buffer.from(connection.tokenIv)
+      )
+    } catch {
+      return toProxyResponse({
+        requestUrl: endpointPath,
+        requestBody: request.body,
+        responseBody: null,
+        result: "UPSTREAM_ERROR",
+        resultReason: "Failed to decrypt upstream access token"
+      })
+    }
   }
 
   const requestStartedAt = Date.now()
@@ -573,7 +593,7 @@ export async function processProxyRequest(
     })
   }
 
-  const upstreamResponse = await callUpstream({
+  let upstreamResponse = await callUpstream({
     baseUrl: permission.endpoint.api.baseUrl,
     endpointPath,
     method,
@@ -581,6 +601,27 @@ export async function processProxyRequest(
     ...(request.body !== undefined ? { body: request.body } : {}),
     accessToken
   })
+
+  if (isGoogleApi && upstreamResponse.result === "UPSTREAM_ERROR" && upstreamResponse.upstreamStatus === 401) {
+    const refreshResult = await googleAuthManager.refreshAndGetAccessToken(connection, permission.endpoint.api)
+    if (refreshResult.connectionIsUsable && refreshResult.accessToken) {
+      upstreamResponse = await callUpstream({
+        baseUrl: permission.endpoint.api.baseUrl,
+        endpointPath,
+        method,
+        ...(request.query !== undefined ? { query: request.query } : {}),
+        ...(request.body !== undefined ? { body: request.body } : {}),
+        accessToken: refreshResult.accessToken
+      })
+    } else {
+      upstreamResponse = {
+        requestUrl: endpointPath,
+        responseBody: null,
+        result: "UPSTREAM_ERROR",
+        resultReason: "Google OAuth connection is no longer valid. Reconnect the account."
+      }
+    }
+  }
 
   const updateData: Prisma.ProxiedRequestUncheckedUpdateInput = {
     requestUrl: upstreamResponse.requestUrl,

@@ -15,6 +15,17 @@ interface TokenResponse {
   token_type?: string
 }
 
+export class OAuthTokenExchangeError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly responseText: string
+  ) {
+    super(message)
+    this.name = "OAuthTokenExchangeError"
+  }
+}
+
 function getProviderConfig(api: Api): OAuthConfig {
   const oauthConfig = api.oauthConfig as OAuthConfig | null
   if (!oauthConfig?.authUrl || !oauthConfig?.tokenUrl) {
@@ -81,7 +92,38 @@ export async function exchangeCodeForTokens(api: Api, code: string): Promise<Tok
 
   if (!response.ok) {
     const text = await response.text()
-    throw new Error(`Token exchange failed (${response.status}): ${text}`)
+    throw new OAuthTokenExchangeError(`Token exchange failed (${response.status})`, response.status, text)
+  }
+
+  return (await response.json()) as TokenResponse
+}
+
+export async function refreshAccessToken(api: Api, refreshToken: string): Promise<TokenResponse> {
+  const oauth = getProviderConfig(api)
+  const { clientId, clientSecret } = providerClientConfig(api.slug)
+
+  const payload = new URLSearchParams({
+    refresh_token: refreshToken,
+    client_id: clientId,
+    client_secret: clientSecret,
+    grant_type: "refresh_token"
+  })
+
+  const response = await fetch(oauth.tokenUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    body: payload.toString()
+  })
+
+  if (!response.ok) {
+    const text = await response.text()
+    throw new OAuthTokenExchangeError(
+      `Refresh token exchange failed (${response.status})`,
+      response.status,
+      text
+    )
   }
 
   return (await response.json()) as TokenResponse
