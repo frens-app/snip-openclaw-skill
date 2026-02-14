@@ -12,3 +12,7 @@ build
 .expo
 .expo-shared
 prisma/dev.db
+
+# Xcode user-specific state
+**/xcuserdata/
+**/*.xcuserstate
