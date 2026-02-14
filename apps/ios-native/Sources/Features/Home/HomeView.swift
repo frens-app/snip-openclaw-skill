@@ -1,4 +1,5 @@
 import SwiftUI
+@preconcurrency import EventKit
 
 struct HomeView: View {
   @EnvironmentObject private var sessionStore: SessionStore
@@ -8,6 +9,7 @@ struct HomeView: View {
   @State private var selectedApproval: ApprovalRequestDTO?
   @State private var isSubmittingApprovalDecision = false
   @State private var approvalDecisionError: String?
+  @State private var isRequestBodyExpanded = false
   @State private var agentPermissions: [AgentPermissionCardModel] = []
   @State private var isLoadingAgentPermissions = false
   @State private var agentPermissionsError: String?
@@ -73,6 +75,18 @@ struct HomeView: View {
     .sheet(item: $selectedApproval) { approval in
       approvalSheet(for: approval)
     }
+    .onChange(of: selectedApproval?.id) { _, _ in
+      isRequestBodyExpanded = false
+    }
+    .navigationDestination(isPresented: $showTokenCreate) {
+      TokenCreateView()
+    }
+    .navigationDestination(isPresented: $showAllTokens) {
+      TokensView()
+    }
+    .navigationDestination(item: $selectedTokenId) { route in
+      TokenSettingsView(tokenId: route.id)
+    }
   }
 
   @ViewBuilder
@@ -91,15 +105,20 @@ struct HomeView: View {
       ForEach(pendingApprovals) { approval in
         Button {
           approvalDecisionError = nil
+          isRequestBodyExpanded = false
           selectedApproval = approval
         } label: {
           HStack(spacing: 12) {
             Image(systemName: "checkmark.shield")
               .foregroundStyle(.orange)
             VStack(alignment: .leading, spacing: 4) {
-              Text("\(approval.method.uppercased()) \(approval.endpoint)")
+              Text(approval.requestingApiHost ?? approval.requesterLabel ?? "Unknown requester")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.primary)
+                .lineLimit(1)
+              Text(approval.permissionSummary)
+                .font(.caption)
+                .foregroundStyle(.secondary)
                 .lineLimit(2)
               Text(approval.createdAt, style: .relative)
                 .font(.caption)
@@ -119,39 +138,88 @@ struct HomeView: View {
 
   @ViewBuilder
   private func approvalSheet(for approval: ApprovalRequestDTO) -> some View {
-    VStack(alignment: .leading, spacing: 16) {
+    VStack(alignment: .center, spacing: 16) {
       Capsule()
         .fill(Color.secondary.opacity(0.25))
         .frame(width: 36, height: 5)
         .frame(maxWidth: .infinity)
         .padding(.top, 8)
 
-      Text("Approval needed")
-        .font(.headline)
+      ZStack {
+        Circle()
+          .fill(Color(red: 0.87, green: 0.94, blue: 1.0))
+          .frame(width: 64, height: 64)
+        Image(systemName: "network")
+          .font(.system(size: 28, weight: .semibold))
+          .foregroundStyle(Color(red: 0.10, green: 0.41, blue: 0.95))
+      }
+      .padding(.top, 4)
 
-      VStack(alignment: .leading, spacing: 8) {
-        Label {
-          Text("\(approval.method.uppercased()) \(approval.endpoint)")
-            .font(.subheadline.weight(.semibold))
+      Text(approval.requestingApiHost ?? approval.requesterLabel ?? "Unknown API")
+        .font(.title3.weight(.bold))
+        .lineLimit(1)
+
+      Text("wants permission to")
+        .font(.title3.weight(.medium))
+        .foregroundStyle(.secondary)
+        .padding(.top, -4)
+
+      VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 6) {
+          Text("Permission requested")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
+          Text(approval.permissionSummary)
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(.primary)
             .lineLimit(3)
-        } icon: {
-          Image(systemName: "network")
-            .foregroundStyle(.secondary)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
 
-        Label {
-          Text("Requested \(approval.createdAt, style: .relative)")
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-        } icon: {
-          Image(systemName: "clock")
-            .foregroundStyle(.secondary)
+        Text("Requested \(approval.createdAt, style: .relative)")
+          .font(.caption)
+          .foregroundStyle(.secondary)
+
+        if let requestBody = approval.requestBodyPretty {
+          Button {
+            withAnimation(.easeInOut(duration: 0.2)) {
+              isRequestBodyExpanded.toggle()
+            }
+          } label: {
+            HStack(spacing: 8) {
+              Image(systemName: isRequestBodyExpanded ? "chevron.down" : "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+              Text(isRequestBodyExpanded ? "Hide request details" : "Show request details")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+              Spacer()
+            }
+          }
+          .buttonStyle(.plain)
+
+          if isRequestBodyExpanded {
+            ScrollView {
+              Text(requestBody)
+                .font(.system(.footnote, design: .monospaced))
+                .foregroundStyle(.primary)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: 170)
+            .padding(12)
+            .background(Color(.secondarySystemBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+          }
         }
       }
+      .padding(16)
+      .background(Color(.systemGray6).opacity(0.7))
+      .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
       if let approvalDecisionError {
         Text(approvalDecisionError)
-          .font(.footnote)
+          .font(.footnote.weight(.semibold))
           .foregroundStyle(.red)
       }
 
@@ -162,10 +230,13 @@ struct HomeView: View {
           }
         } label: {
           Text("Decline")
+            .font(.headline.weight(.bold))
             .frame(maxWidth: .infinity)
+            .padding(.vertical, 15)
         }
-        .buttonStyle(.bordered)
-        .tint(.red)
+        .foregroundStyle(Color(red: 0.40, green: 0.44, blue: 0.52))
+        .background(Color(.systemGray5))
+        .clipShape(Capsule())
         .disabled(isSubmittingApprovalDecision)
 
         Button {
@@ -176,20 +247,25 @@ struct HomeView: View {
           if isSubmittingApprovalDecision {
             ProgressView()
               .frame(maxWidth: .infinity)
+              .padding(.vertical, 15)
           } else {
             Text("Approve")
+              .font(.headline.weight(.bold))
               .frame(maxWidth: .infinity)
+              .padding(.vertical, 15)
           }
         }
-        .buttonStyle(.borderedProminent)
+        .foregroundStyle(.white)
+        .background(Color(red: 0.10, green: 0.41, blue: 0.95))
+        .clipShape(Capsule())
         .disabled(isSubmittingApprovalDecision)
       }
-      .padding(.top, 4)
+      .padding(.top, 2)
 
       Spacer(minLength: 0)
     }
     .padding(.horizontal, 20)
-    .presentationDetents([.height(290)])
+    .presentationDetents([.medium, .large])
     .presentationDragIndicator(.hidden)
   }
 
@@ -234,15 +310,6 @@ struct HomeView: View {
     }
     .padding(.horizontal, 16)
     .padding(.vertical, 8)
-    .navigationDestination(isPresented: $showTokenCreate) {
-      TokenCreateView()
-    }
-    .navigationDestination(isPresented: $showAllTokens) {
-      TokensView()
-    }
-    .navigationDestination(item: $selectedTokenId) { route in
-      TokenSettingsView(tokenId: route.id)
-    }
   }
 
   @ViewBuilder
@@ -350,6 +417,7 @@ struct HomeView: View {
             id: api.id,
             apiSlug: api.slug,
             name: api.name,
+            authType: api.authType,
             iconUrl: api.iconUrl,
             connectedAt: connection?.createdAt
           )
@@ -369,6 +437,9 @@ struct HomeView: View {
 
   @MainActor
   private func respond(to approval: ApprovalRequestDTO, decision: ApprovalDecision) async {
+    AppLogger.approvals.info(
+      "Respond start approvalId=\(approval.id, privacy: .public) decision=\(decision.rawValue, privacy: .public) method=\(approval.method, privacy: .public) endpoint=\(approval.endpoint, privacy: .public)"
+    )
     isSubmittingApprovalDecision = true
     approvalDecisionError = nil
     defer { isSubmittingApprovalDecision = false }
@@ -379,14 +450,84 @@ struct HomeView: View {
 
     do {
       let client = APIClient(tokenProvider: sessionStore)
-      let _: ApprovalRequestDTO = try await client.request(
-        "approvals/\(approval.id)/respond",
-        method: "POST",
-        body: ApprovalDecisionPayload(decision: decision.rawValue)
-      )
+
+      if decision == .approved, approval.isAppleRemindersIOSRequest {
+        AppLogger.approvals.info(
+          "Approval \(approval.id, privacy: .public) will execute on iOS reminders path"
+        )
+        let remindersService = RemindersExecutionService()
+        do {
+          let executionResult = try await remindersService.execute(approval: approval)
+          AppLogger.approvals.info(
+            "Approval \(approval.id, privacy: .public) local execution complete result=\(executionResult.result, privacy: .public)"
+          )
+
+          struct DeviceResultPayload: Encodable {
+            let result: String
+            let resultReason: String
+            let requestUrl: String
+            let responseBodyJson: String?
+          }
+
+          let payload = DeviceResultPayload(
+            result: executionResult.result,
+            resultReason: executionResult.resultReason,
+            requestUrl: executionResult.requestUrl,
+            responseBodyJson: executionResult.responseBodyJson
+          )
+
+          let _: ApprovalRequestDTO = try await client.request(
+            "approvals/\(approval.id)/device-result",
+            method: "POST",
+            body: payload
+          )
+          AppLogger.approvals.info(
+            "Approval \(approval.id, privacy: .public) device-result posted successfully"
+          )
+        } catch {
+          AppLogger.approvals.error(
+            "Approval \(approval.id, privacy: .public) local execution failed error=\((error as NSError).localizedDescription, privacy: .public)"
+          )
+          struct DeviceResultPayload: Encodable {
+            let result: String
+            let resultReason: String
+            let requestUrl: String
+            let responseBodyJson: String?
+          }
+
+          let failurePayload = DeviceResultPayload(
+            result: "UPSTREAM_ERROR",
+            resultReason: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription,
+            requestUrl: approval.requestUrl ?? approval.endpoint,
+            responseBodyJson: nil
+          )
+
+          let _: ApprovalRequestDTO = try await client.request(
+            "approvals/\(approval.id)/device-result",
+            method: "POST",
+            body: failurePayload
+          )
+          AppLogger.approvals.info(
+            "Approval \(approval.id, privacy: .public) failure device-result posted"
+          )
+        }
+      } else {
+        AppLogger.approvals.info(
+          "Approval \(approval.id, privacy: .public) using default respond endpoint"
+        )
+        let _: ApprovalRequestDTO = try await client.request(
+          "approvals/\(approval.id)/respond",
+          method: "POST",
+          body: ApprovalDecisionPayload(decision: decision.rawValue)
+        )
+      }
       pendingApprovals.removeAll { $0.id == approval.id }
       selectedApproval = nil
+      AppLogger.approvals.info("Respond success approvalId=\(approval.id, privacy: .public)")
     } catch {
+      AppLogger.approvals.error(
+        "Respond failed approvalId=\(approval.id, privacy: .public) error=\((error as NSError).localizedDescription, privacy: .public)"
+      )
       approvalDecisionError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
     }
   }
@@ -418,8 +559,24 @@ struct HomeView: View {
       defer { connectingToolSlugs.remove(apiSlug) }
 
       do {
-        let oauthService = OAuthService(apiClient: APIClient(tokenProvider: sessionStore))
-        try await oauthService.connect(apiSlug: apiSlug)
+        if let tool = tools.first(where: { $0.apiSlug == apiSlug }), tool.apiSlug == "apple-reminders" {
+          let remindersPermissionService = RemindersPermissionService()
+          try await remindersPermissionService.ensurePermissionGranted()
+
+          struct DevicePermissionPayload: Encodable {
+            let granted: Bool
+          }
+
+          let client = APIClient(tokenProvider: sessionStore)
+          let _: ConnectionDTO = try await client.request(
+            "connections/\(apiSlug)/device-permission",
+            method: "POST",
+            body: DevicePermissionPayload(granted: true)
+          )
+        } else {
+          let oauthService = OAuthService(apiClient: APIClient(tokenProvider: sessionStore))
+          try await oauthService.connect(apiSlug: apiSlug)
+        }
         await loadConnectedTools()
       } catch {
         toolsError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
@@ -447,6 +604,7 @@ struct ConnectedToolCardModel: Identifiable, Hashable {
   let id: String
   let apiSlug: String
   let name: String
+  let authType: String
   let iconUrl: String?
   let connectedAt: Date?
 
@@ -470,6 +628,224 @@ private struct ProfileAvatar: View {
       Text(label)
         .font(.subheadline.weight(.semibold))
         .foregroundStyle(.white)
+    }
+  }
+}
+
+@MainActor
+private final class RemindersExecutionService {
+  struct ExecutionResult {
+    let requestUrl: String
+    let result: String
+    let resultReason: String
+    let responseBodyJson: String?
+  }
+
+  private let store = EKEventStore()
+
+  func execute(approval: ApprovalRequestDTO) async throws -> ExecutionResult {
+    AppLogger.approvals.info(
+      "Reminders execute start approvalId=\(approval.id, privacy: .public) method=\(approval.method, privacy: .public) requestUrl=\((approval.requestUrl ?? approval.endpoint), privacy: .public)"
+    )
+    let permissionService = RemindersPermissionService()
+    try await permissionService.ensurePermissionGranted()
+    AppLogger.approvals.info("Reminders permission granted for approvalId=\(approval.id, privacy: .public)")
+
+    let requestUrl = approval.requestUrl ?? approval.endpoint
+    let method = approval.method.uppercased()
+    let payload = approval.requestBodyValue?.anyValue as? [String: Any]
+
+    if method == "POST", requestUrl == "/reminders" {
+      AppLogger.approvals.info("Reminders execute branch=create")
+      let reminder = try createReminder(payload: payload)
+      return try buildSuccessResult(
+        requestUrl: requestUrl,
+        responseBody: reminderPayload(reminder)
+      )
+    }
+
+    if method == "PATCH", requestUrl.hasPrefix("/reminders/") {
+      AppLogger.approvals.info("Reminders execute branch=update")
+      let reminderId = String(requestUrl.dropFirst("/reminders/".count))
+      let reminder = try await updateReminder(reminderId: reminderId, payload: payload)
+      return try buildSuccessResult(
+        requestUrl: requestUrl,
+        responseBody: reminderPayload(reminder)
+      )
+    }
+
+    if method == "GET", requestUrl.hasPrefix("/reminders/"), requestUrl != "/reminders" {
+      AppLogger.approvals.info("Reminders execute branch=get-by-id")
+      let reminderId = String(requestUrl.dropFirst("/reminders/".count))
+      let reminder = try await fetchReminder(reminderId: reminderId)
+      return try buildSuccessResult(
+        requestUrl: requestUrl,
+        responseBody: reminderPayload(reminder)
+      )
+    }
+
+    if method == "GET", requestUrl == "/reminders" {
+      AppLogger.approvals.info("Reminders execute branch=list-all")
+      let reminders = try await fetchAllReminders()
+      let result = reminders.map(reminderPayload)
+      AppLogger.approvals.info("Reminders list-all count=\(result.count, privacy: .public)")
+      return try buildSuccessResult(
+        requestUrl: requestUrl,
+        responseBody: ["data": result]
+      )
+    }
+
+    throw APIError(
+      message: "Unsupported iOS Reminders request: \(method) \(requestUrl)",
+      code: "ios_reminders_unsupported"
+    )
+  }
+
+  private func createReminder(payload: [String: Any]?) throws -> EKReminder {
+    AppLogger.approvals.info("Reminders create start")
+    let reminder = EKReminder(eventStore: store)
+    reminder.calendar = store.defaultCalendarForNewReminders()
+
+    reminder.title = (payload?["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    guard !reminder.title.isEmpty else {
+      throw APIError(message: "Reminder title is required", code: "ios_reminders_invalid_payload")
+    }
+
+    if let notes = payload?["notes"] as? String {
+      reminder.notes = notes
+    }
+
+    try store.save(reminder, commit: true)
+    AppLogger.approvals.info(
+      "Reminders create success id=\(reminder.calendarItemIdentifier, privacy: .public)"
+    )
+    return reminder
+  }
+
+  private func updateReminder(reminderId: String, payload: [String: Any]?) async throws -> EKReminder {
+    AppLogger.approvals.info("Reminders update start reminderId=\(reminderId, privacy: .public)")
+    let reminder = try await fetchReminder(reminderId: reminderId)
+
+    if let title = payload?["title"] as? String {
+      let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !trimmed.isEmpty else {
+        throw APIError(message: "Reminder title cannot be empty", code: "ios_reminders_invalid_payload")
+      }
+      reminder.title = trimmed
+    }
+
+    if let notes = payload?["notes"] as? String {
+      reminder.notes = notes
+    }
+
+    if let isCompleted = payload?["isCompleted"] as? Bool {
+      reminder.isCompleted = isCompleted
+    }
+
+    try store.save(reminder, commit: true)
+    AppLogger.approvals.info("Reminders update success reminderId=\(reminderId, privacy: .public)")
+    return reminder
+  }
+
+  private func fetchReminder(reminderId: String) async throws -> EKReminder {
+    AppLogger.approvals.info("Reminders fetch-by-id start reminderId=\(reminderId, privacy: .public)")
+    if let direct = store.calendarItem(withIdentifier: reminderId) as? EKReminder {
+      AppLogger.approvals.info("Reminders fetch-by-id hit direct lookup")
+      return direct
+    }
+
+    AppLogger.approvals.info("Reminders fetch-by-id falling back to full scan")
+    let reminders = try await fetchAllReminders()
+    if let found = reminders.first(where: { $0.calendarItemIdentifier == reminderId }) {
+      AppLogger.approvals.info("Reminders fetch-by-id found in scan")
+      return found
+    }
+
+    throw APIError(message: "Reminder not found on device", code: "ios_reminders_not_found")
+  }
+
+  private func fetchAllReminders() async throws -> [EKReminder] {
+    AppLogger.approvals.info("Reminders fetch-all start")
+    let calendars = store.calendars(for: .reminder)
+    AppLogger.approvals.info("Reminders fetch-all calendars count=\(calendars.count, privacy: .public)")
+    if calendars.isEmpty {
+      AppLogger.approvals.info("Reminders fetch-all no calendars, returning empty")
+      return []
+    }
+
+    let reminderIds: [String] = try await withCheckedThrowingContinuation { continuation in
+      let predicate = store.predicateForReminders(in: calendars)
+      AppLogger.approvals.debug("Reminders fetch-all predicate created")
+      let lock = NSLock()
+      var didResume = false
+      AppLogger.approvals.debug("Reminders fetch-all invoking EventKit fetchReminders")
+      store.fetchReminders(matching: predicate) { reminders in
+        lock.lock()
+        defer { lock.unlock() }
+        guard !didResume else {
+          AppLogger.approvals.debug("Reminders fetch-all callback ignored (already resumed)")
+          return
+        }
+        didResume = true
+        let ids = (reminders ?? []).map(\.calendarItemIdentifier)
+        AppLogger.approvals.info("Reminders fetch-all callback count=\(ids.count, privacy: .public)")
+        continuation.resume(returning: ids)
+      }
+    }
+    let reminders = reminderIds.compactMap { store.calendarItem(withIdentifier: $0) as? EKReminder }
+    AppLogger.approvals.info("Reminders fetch-all rehydrated count=\(reminders.count, privacy: .public)")
+    return reminders
+  }
+
+  private func buildSuccessResult(
+    requestUrl: String,
+    responseBody: [String: Any]
+  ) throws -> ExecutionResult {
+    AppLogger.approvals.info("Reminders buildSuccessResult requestUrl=\(requestUrl, privacy: .public)")
+    let data = try JSONSerialization.data(withJSONObject: responseBody, options: [])
+    let json = String(data: data, encoding: .utf8)
+    return ExecutionResult(
+      requestUrl: requestUrl,
+      result: "SUCCESS",
+      resultReason: "Request completed on iOS device",
+      responseBodyJson: json
+    )
+  }
+
+  private func reminderPayload(_ reminder: EKReminder) -> [String: Any] {
+    [
+      "id": reminder.calendarItemIdentifier,
+      "title": reminder.title,
+      "notes": reminder.notes ?? NSNull(),
+      "isCompleted": reminder.isCompleted
+    ]
+  }
+}
+
+@MainActor
+private final class RemindersPermissionService {
+  func ensurePermissionGranted() async throws {
+    let store = EKEventStore()
+    let status = EKEventStore.authorizationStatus(for: .reminder)
+    AppLogger.approvals.info("Reminders permission status raw=\(status.rawValue, privacy: .public)")
+
+    switch status {
+    case .fullAccess, .authorized:
+      AppLogger.approvals.info("Reminders permission already granted")
+      return
+    case .notDetermined, .writeOnly:
+      AppLogger.approvals.info("Reminders requesting full access")
+      let granted = try await store.requestFullAccessToReminders()
+      AppLogger.approvals.info("Reminders requestFullAccess result=\(granted, privacy: .public)")
+      guard granted else {
+        throw APIError(message: "Reminders permission was not granted", code: "reminders_permission_denied")
+      }
+    case .denied, .restricted:
+      AppLogger.approvals.error("Reminders permission denied/restricted")
+      throw APIError(message: "Reminders permission is denied. Enable it in iOS Settings.", code: "reminders_permission_denied")
+    @unknown default:
+      AppLogger.approvals.error("Reminders permission unknown status=\(status.rawValue, privacy: .public)")
+      throw APIError(message: "Unable to determine reminders permission status", code: "reminders_permission_unknown")
     }
   }
 }

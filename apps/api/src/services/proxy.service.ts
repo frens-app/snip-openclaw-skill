@@ -58,6 +58,47 @@ function resultReason(result: RequestResult | ProxyResult, upstreamStatus?: numb
   return "Unknown result"
 }
 
+async function waitForDeviceExecution(
+  proxiedRequestId: string,
+  timeoutMs = 90_000
+): Promise<{
+  requestUrl: string
+  responseBody: Record<string, unknown> | null
+  result: ProxyResult
+  resultReason: string
+} | null> {
+  const start = Date.now()
+
+  while (Date.now() - start < timeoutMs) {
+    const item = await prisma.proxiedRequest.findUnique({
+      where: { id: proxiedRequestId },
+      select: {
+        requestUrl: true,
+        responseBody: true,
+        result: true,
+        resultReason: true
+      }
+    })
+
+    if (!item) {
+      return null
+    }
+
+    if (item.result !== "PENDING") {
+      return {
+        requestUrl: item.requestUrl,
+        responseBody: (item.responseBody as Record<string, unknown> | null) ?? null,
+        result: item.result as ProxyResult,
+        resultReason: item.resultReason ?? resultReason(item.result as ProxyResult)
+      }
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 500))
+  }
+
+  return null
+}
+
 function buildActionSummary(method: string, endpointPath: string, body?: Record<string, unknown>): string {
   const base = `${method.toUpperCase()} ${endpointPath}`
   if (!body) {
@@ -359,6 +400,8 @@ export async function processProxyRequest(
   }
 
   const { agentToken, permission, method, endpointPath } = resolved
+  const executionLocation =
+    permission.endpoint.executionLocation ?? permission.endpoint.api.defaultExecutionLocation
 
   const connection = await prisma.userApiConnection.findUnique({
     where: {
@@ -417,9 +460,11 @@ export async function processProxyRequest(
     agentTokenId: agentToken.id,
     method,
     requestUrl: endpointPath,
-    result: permission.approvalMode === "NOTIFY" ? "PENDING" : "SUCCESS",
+    result: executionLocation === "IOS_DEVICE" || permission.approvalMode === "NOTIFY" ? "PENDING" : "SUCCESS",
     resultReason:
-      permission.approvalMode === "NOTIFY" ? resultReason("PENDING") : resultReason("SUCCESS")
+      executionLocation === "IOS_DEVICE" || permission.approvalMode === "NOTIFY"
+        ? resultReason("PENDING")
+        : resultReason("SUCCESS")
   }
 
   if (request.body !== undefined) {
@@ -493,6 +538,39 @@ export async function processProxyRequest(
         userContext: connection.userContext ?? undefined
       })
     }
+  }
+
+  if (executionLocation === "IOS_DEVICE") {
+    const completed = await waitForDeviceExecution(proxiedRequest.id)
+
+    if (!completed) {
+      await prisma.proxiedRequest.update({
+        where: { id: proxiedRequest.id },
+        data: {
+          result: "TIMEOUT",
+          resultReason: "iOS device did not report execution result within 90 seconds",
+          durationMs: Date.now() - requestStartedAt
+        }
+      })
+
+      return toProxyResponse({
+        requestUrl: endpointPath,
+        requestBody: request.body,
+        responseBody: null,
+        result: "TIMEOUT",
+        resultReason: "iOS device did not report execution result within 90 seconds",
+        userContext: connection.userContext ?? undefined
+      })
+    }
+
+    return toProxyResponse({
+      requestUrl: completed.requestUrl,
+      requestBody: request.body,
+      responseBody: completed.responseBody,
+      result: completed.result,
+      resultReason: completed.resultReason,
+      userContext: connection.userContext ?? undefined
+    })
   }
 
   const upstreamResponse = await callUpstream({

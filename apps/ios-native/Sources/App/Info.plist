@@ -28,6 +28,12 @@
 	<string>$(GOOGLE_SERVER_CLIENT_ID)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Snip uses Reminders access to connect and run reminder actions on your behalf.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>Snip uses Reminders access to connect and run reminder actions on your behalf.</string>
+	<key>NSRemindersWriteOnlyAccessUsageDescription</key>
+	<string>Snip uses Reminders access to create and update reminders on your behalf.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

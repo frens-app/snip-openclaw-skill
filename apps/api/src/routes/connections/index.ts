@@ -92,6 +92,79 @@ const connectionRoutes: FastifyPluginAsync = async (app) => {
     }
   )
 
+  app.post(
+    "/:apiSlug/device-permission",
+    {
+      preHandler: [app.authenticate]
+    },
+    async (request, reply) => {
+      if (!request.authUser) {
+        return reply.status(401).send({ message: "Unauthorized" })
+      }
+
+      const { apiSlug } = request.params as { apiSlug: string }
+      const body = (request.body ?? {}) as { granted?: boolean }
+      if (!body.granted) {
+        return reply.status(400).send({ message: "Device permission was not granted" })
+      }
+
+      const api = await prisma.api.findUnique({ where: { slug: apiSlug } })
+      if (!api) {
+        return reply.status(404).send({ message: "API not found" })
+      }
+
+      if (api.defaultAuthorityMode !== "DEVICE_PERMISSION") {
+        return reply.status(400).send({ message: "This API does not use device permissions" })
+      }
+
+      const encryptedToken = encryptionService.encrypt("device_permission_granted")
+
+      const connection = await prisma.userApiConnection.upsert({
+        where: {
+          userId_apiId: {
+            userId: request.authUser.userId,
+            apiId: api.id
+          }
+        },
+        update: {
+          encryptedToken: asPrismaBytes(encryptedToken.encrypted),
+          encryptedRefresh: null,
+          tokenIv: asPrismaBytes(encryptedToken.iv),
+          tokenExpiresAt: null,
+          scopes: ["device_permission:granted"],
+          isActive: true,
+          revokedAt: null
+        },
+        create: {
+          userId: request.authUser.userId,
+          apiId: api.id,
+          encryptedToken: asPrismaBytes(encryptedToken.encrypted),
+          encryptedRefresh: null,
+          tokenIv: asPrismaBytes(encryptedToken.iv),
+          tokenExpiresAt: null,
+          scopes: ["device_permission:granted"],
+          isActive: true,
+          revokedAt: null
+        }
+      })
+
+      return {
+        id: connection.id,
+        apiId: connection.apiId,
+        apiSlug: api.slug,
+        apiName: api.name,
+        apiIconUrl: api.iconUrl,
+        scopes: connection.scopes,
+        isActive: connection.isActive,
+        revokedAt: connection.revokedAt,
+        userContext: connection.userContext,
+        createdAt: connection.createdAt,
+        updatedAt: connection.updatedAt,
+        tokenExpiresAt: connection.tokenExpiresAt
+      }
+    }
+  )
+
   app.get("/callback", async (request, reply) => {
     const query = request.query as {
       code?: string

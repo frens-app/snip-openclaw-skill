@@ -15,44 +15,62 @@ export function TestClient() {
   const [token, setToken] = useState("")
   const [loading, setLoading] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [loadingReminders, setLoadingReminders] = useState(false)
+  const [creatingReminder, setCreatingReminder] = useState(false)
+  const [reminderTitle, setReminderTitle] = useState("Snip test reminder")
+  const [reminderNotes, setReminderNotes] = useState("Created from /test page")
   const [error, setError] = useState<string | null>(null)
   const [response, setResponse] = useState<ProxyResponse | null>(null)
+
+  function requireToken(): string | null {
+    const trimmed = token.trim()
+    if (!trimmed) {
+      setError("Paste an agent token first.")
+      return null
+    }
+    return trimmed
+  }
+
+  async function sendProxyRequest(payload: Record<string, unknown>, bearerToken: string) {
+    const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3001"
+    const res = await fetch(`${apiBaseUrl}/proxy`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${bearerToken}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(payload)
+    })
+
+    const data = (await res.json()) as ProxyResponse
+    if (!res.ok) {
+      setError(
+        typeof data === "object" && data && "resultReason" in data
+          ? String(data.resultReason)
+          : `Request failed (${res.status})`
+      )
+    }
+    setResponse(data)
+  }
 
   async function runTest() {
     setError(null)
     setResponse(null)
 
-    const trimmed = token.trim()
+    const trimmed = requireToken()
     if (!trimmed) {
-      setError("Paste an agent token first.")
       return
     }
 
     setLoading(true)
     try {
-      const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3001"
-      const res = await fetch(`${apiBaseUrl}/proxy`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${trimmed}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
+      await sendProxyRequest(
+        {
           endpoint: "/calendar/v3/calendars/primary/events",
           method: "GET"
-        })
-      })
-
-      const data = (await res.json()) as ProxyResponse
-      if (!res.ok) {
-        setError(
-          typeof data === "object" && data && "resultReason" in data
-            ? String(data.resultReason)
-            : `Request failed (${res.status})`
-        )
-      }
-
-      setResponse(data)
+        },
+        trimmed
+      )
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error")
     } finally {
@@ -64,15 +82,13 @@ export function TestClient() {
     setError(null)
     setResponse(null)
 
-    const trimmed = token.trim()
+    const trimmed = requireToken()
     if (!trimmed) {
-      setError("Paste an agent token first.")
       return
     }
 
     setCreating(true)
     try {
-      const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3001"
       const now = new Date()
       const start = new Date(now)
       start.setDate(start.getDate() + 1)
@@ -81,13 +97,8 @@ export function TestClient() {
       end.setMinutes(end.getMinutes() + 30)
       const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
 
-      const res = await fetch(`${apiBaseUrl}/proxy`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${trimmed}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
+      await sendProxyRequest(
+        {
           endpoint: "/calendar/v3/calendars/primary/events",
           method: "POST",
           query: {
@@ -105,23 +116,73 @@ export function TestClient() {
               timeZone
             }
           }
-        })
-      })
-
-      const data = (await res.json()) as ProxyResponse
-      if (!res.ok) {
-        setError(
-          typeof data === "object" && data && "resultReason" in data
-            ? String(data.resultReason)
-            : `Request failed (${res.status})`
-        )
-      }
-
-      setResponse(data)
+        },
+        trimmed
+      )
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error")
     } finally {
       setCreating(false)
+    }
+  }
+
+  async function fetchReminders() {
+    setError(null)
+    setResponse(null)
+
+    const trimmed = requireToken()
+    if (!trimmed) {
+      return
+    }
+
+    setLoadingReminders(true)
+    try {
+      await sendProxyRequest(
+        {
+          endpoint: "/reminders",
+          method: "GET"
+        },
+        trimmed
+      )
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unknown error")
+    } finally {
+      setLoadingReminders(false)
+    }
+  }
+
+  async function createReminder() {
+    setError(null)
+    setResponse(null)
+
+    const trimmed = requireToken()
+    if (!trimmed) {
+      return
+    }
+
+    const title = reminderTitle.trim()
+    if (!title) {
+      setError("Reminder title is required.")
+      return
+    }
+
+    setCreatingReminder(true)
+    try {
+      await sendProxyRequest(
+        {
+          endpoint: "/reminders",
+          method: "POST",
+          body: {
+            title,
+            notes: reminderNotes.trim() || undefined
+          }
+        },
+        trimmed
+      )
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unknown error")
+    } finally {
+      setCreatingReminder(false)
     }
   }
 
@@ -130,8 +191,7 @@ export function TestClient() {
       <section className="card" style={{ marginBottom: 12 }}>
         <h1 style={{ marginTop: 0 }}>Proxy Test (Dev Only)</h1>
         <p className="muted">
-          This sends a hardcoded proxy request to fetch Google Calendar events from{" "}
-          <code>/calendar/v3/calendars/primary/events</code>.
+          Run hardcoded proxy requests for Google Calendar and Apple Reminders.
         </p>
       </section>
 
@@ -156,7 +216,7 @@ export function TestClient() {
         <button
           type="button"
           onClick={() => void runTest()}
-          disabled={loading || creating}
+          disabled={loading || creating || loadingReminders || creatingReminder}
           style={{
             marginTop: 10,
             border: 0,
@@ -173,7 +233,7 @@ export function TestClient() {
         <button
           type="button"
           onClick={() => void createCalendarEvent()}
-          disabled={loading || creating}
+          disabled={loading || creating || loadingReminders || creatingReminder}
           style={{
             marginTop: 10,
             marginLeft: 8,
@@ -187,6 +247,81 @@ export function TestClient() {
           }}
         >
           {creating ? "Creating..." : "Create Calendar Event"}
+        </button>
+      </section>
+
+      <section className="card" style={{ marginBottom: 12 }}>
+        <h2 style={{ marginTop: 0 }}>Reminders</h2>
+        <button
+          type="button"
+          onClick={() => void fetchReminders()}
+          disabled={loading || creating || loadingReminders || creatingReminder}
+          style={{
+            border: 0,
+            borderRadius: 10,
+            padding: "10px 14px",
+            background: "#0f766e",
+            color: "#fff",
+            fontWeight: 700,
+            cursor: loading || creating || loadingReminders || creatingReminder ? "default" : "pointer"
+          }}
+        >
+          {loadingReminders ? "Requesting..." : "Fetch Reminders"}
+        </button>
+
+        <div style={{ marginTop: 12 }}>
+          <label htmlFor="reminder-title" style={{ display: "block", fontWeight: 700, marginBottom: 8 }}>
+            Reminder Title
+          </label>
+          <input
+            id="reminder-title"
+            value={reminderTitle}
+            onChange={(event) => setReminderTitle(event.target.value)}
+            placeholder="Snip test reminder"
+            style={{
+              width: "100%",
+              border: "1px solid #d1d5db",
+              borderRadius: 10,
+              padding: 12
+            }}
+          />
+        </div>
+
+        <div style={{ marginTop: 10 }}>
+          <label htmlFor="reminder-notes" style={{ display: "block", fontWeight: 700, marginBottom: 8 }}>
+            Reminder Notes (optional)
+          </label>
+          <textarea
+            id="reminder-notes"
+            value={reminderNotes}
+            onChange={(event) => setReminderNotes(event.target.value)}
+            placeholder="Created from /test page"
+            rows={3}
+            style={{
+              width: "100%",
+              border: "1px solid #d1d5db",
+              borderRadius: 10,
+              padding: 12
+            }}
+          />
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void createReminder()}
+          disabled={loading || creating || loadingReminders || creatingReminder}
+          style={{
+            marginTop: 10,
+            border: 0,
+            borderRadius: 10,
+            padding: "10px 14px",
+            background: "#1d4ed8",
+            color: "#fff",
+            fontWeight: 700,
+            cursor: loading || creating || loadingReminders || creatingReminder ? "default" : "pointer"
+          }}
+        >
+          {creatingReminder ? "Creating..." : "Create Reminder"}
         </button>
       </section>
 

@@ -1,5 +1,90 @@
 import Foundation
 
+enum JSONValue: Decodable {
+  case object([String: JSONValue])
+  case array([JSONValue])
+  case string(String)
+  case number(Double)
+  case bool(Bool)
+  case null
+
+  init(from decoder: Decoder) throws {
+    if let container = try? decoder.container(keyedBy: DynamicCodingKeys.self) {
+      var object: [String: JSONValue] = [:]
+      for key in container.allKeys {
+        object[key.stringValue] = try container.decode(JSONValue.self, forKey: key)
+      }
+      self = .object(object)
+      return
+    }
+
+    if var unkeyedContainer = try? decoder.unkeyedContainer() {
+      var array: [JSONValue] = []
+      while !unkeyedContainer.isAtEnd {
+        array.append(try unkeyedContainer.decode(JSONValue.self))
+      }
+      self = .array(array)
+      return
+    }
+
+    let container = try decoder.singleValueContainer()
+    if container.decodeNil() {
+      self = .null
+    } else if let value = try? container.decode(Bool.self) {
+      self = .bool(value)
+    } else if let value = try? container.decode(Double.self) {
+      self = .number(value)
+    } else if let value = try? container.decode(String.self) {
+      self = .string(value)
+    } else {
+      throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unsupported JSON value")
+    }
+  }
+
+  var prettyPrinted: String? {
+    guard let data = try? JSONSerialization.data(withJSONObject: toAny(), options: [.prettyPrinted]) else {
+      return nil
+    }
+    return String(data: data, encoding: .utf8)
+  }
+
+  var anyValue: Any {
+    toAny()
+  }
+
+  private func toAny() -> Any {
+    switch self {
+    case .object(let object):
+      return object.mapValues { $0.toAny() }
+    case .array(let array):
+      return array.map { $0.toAny() }
+    case .string(let value):
+      return value
+    case .number(let value):
+      return value
+    case .bool(let value):
+      return value
+    case .null:
+      return NSNull()
+    }
+  }
+
+  private struct DynamicCodingKeys: CodingKey {
+    let stringValue: String
+    let intValue: Int?
+
+    init?(stringValue: String) {
+      self.stringValue = stringValue
+      intValue = nil
+    }
+
+    init?(intValue: Int) {
+      stringValue = "\(intValue)"
+      self.intValue = intValue
+    }
+  }
+}
+
 struct UserDTO: Codable {
   let id: String
   let email: String
@@ -36,8 +121,14 @@ struct ApiDTO: Codable, Identifiable {
 
 struct ApprovalRequestDTO: Decodable, Identifiable {
   private struct ProxiedRequestSummaryDTO: Decodable {
+    struct AgentTokenSummaryDTO: Decodable {
+      let label: String?
+    }
+
     let method: String?
     let requestUrl: String?
+    let requestBody: JSONValue?
+    let agentToken: AgentTokenSummaryDTO?
   }
 
   let id: String
@@ -46,6 +137,13 @@ struct ApprovalRequestDTO: Decodable, Identifiable {
   let method: String
   let createdAt: Date
   let actionSummary: String?
+  let requestUrl: String?
+  let requestingApiHost: String?
+  let requesterLabel: String?
+  let requestBodyPretty: String?
+  let requestBodyValue: JSONValue?
+  let permissionSummary: String
+  let isAppleRemindersIOSRequest: Bool
 
   private enum CodingKeys: String, CodingKey {
     case id
@@ -66,13 +164,28 @@ struct ApprovalRequestDTO: Decodable, Identifiable {
     actionSummary = try container.decodeIfPresent(String.self, forKey: .actionSummary)
 
     let proxiedRequest = try container.decodeIfPresent(ProxiedRequestSummaryDTO.self, forKey: .proxiedRequest)
-    method = try container.decodeIfPresent(String.self, forKey: .method)
+    method = (try container.decodeIfPresent(String.self, forKey: .method)
       ?? proxiedRequest?.method
-      ?? "REQUEST"
+      ?? "REQUEST").uppercased()
+    requestUrl = proxiedRequest?.requestUrl
+    requestBodyValue = proxiedRequest?.requestBody
+    requestBodyPretty = proxiedRequest?.requestBody?.prettyPrinted
+    requesterLabel = proxiedRequest?.agentToken?.label
+    requestingApiHost = URL(string: proxiedRequest?.requestUrl ?? "")?.host
     endpoint = try container.decodeIfPresent(String.self, forKey: .endpoint)
-      ?? proxiedRequest?.requestUrl
+      ?? requestUrl
       ?? actionSummary
       ?? "Pending approval"
+
+    let permission = actionSummary?.trimmingCharacters(in: .whitespacesAndNewlines)
+    if let permission, !permission.isEmpty {
+      permissionSummary = permission
+    } else {
+      permissionSummary = "\(method) \(endpoint)"
+    }
+
+    let urlSource = requestUrl ?? endpoint
+    isAppleRemindersIOSRequest = urlSource.hasPrefix("/reminders")
   }
 }
 
