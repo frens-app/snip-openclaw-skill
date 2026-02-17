@@ -417,7 +417,6 @@ struct HomeView: View {
             id: api.id,
             apiSlug: api.slug,
             name: api.name,
-            authType: api.authType,
             iconUrl: api.iconUrl,
             connectedAt: connection?.createdAt
           )
@@ -604,7 +603,6 @@ struct ConnectedToolCardModel: Identifiable, Hashable {
   let id: String
   let apiSlug: String
   let name: String
-  let authType: String
   let iconUrl: String?
   let connectedAt: Date?
 

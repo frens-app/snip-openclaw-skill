@@ -25,5 +25,5 @@
     "threadId": "Optional conversation/thread id",
     "threadType": "Optional thread type"
   },
-  "timeoutBehavior": "Requests with NOTIFY approvals can take up to 90 seconds while waiting for user approval."
+  "timeoutBehavior": "Requests with MANUAL approvals can take up to 90 seconds while waiting for user approval."
 }

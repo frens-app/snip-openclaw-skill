@@ -31,6 +31,7 @@ struct TokenSettingsView: View {
         Section("Token") {
           row("Label", detail.label)
           row("Platform", detail.platform ?? "Unknown")
+          row("Max req / hour", detail.maxRequestsPerHour.map(String.init) ?? "120")
           row("Connected", formatDate(detail.createdAt))
           row("Expires", detail.expiresAt.map(formatDate) ?? "Never")
           row("Status", detail.isRevoked ? "Revoked" : "Active")

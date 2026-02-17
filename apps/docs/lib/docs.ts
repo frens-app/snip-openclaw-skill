@@ -16,7 +16,7 @@ export type LlmDocs = {
   }
   behaviors: {
     approvals: {
-      notifyModeTimeoutSeconds: number
+      manualModeTimeoutSeconds: number
       notes: string[]
     }
     resultCodes: string[]
@@ -25,11 +25,12 @@ export type LlmDocs = {
     apiName: string
     apiSlug: string
     baseUrl: string
-    authType: string
     endpoints: {
       endpointSlug: string
+      httpMethod?: string | null
       method: string
       pathPattern: string
+      operationType?: string
       dangerLevel: string
       defaultApprovalMode: string
       description: string | null

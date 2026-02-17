@@ -37,12 +37,19 @@ const connectionRoutes: FastifyPluginAsync = async (app) => {
         apiName: connection.api.name,
         apiIconUrl: connection.api.iconUrl,
         scopes: connection.scopes,
-        isActive: connection.isActive,
+        status: connection.status,
         revokedAt: connection.revokedAt,
+        disabledAt: connection.disabledAt,
+        disabledReasonCode: connection.disabledReasonCode,
+        disabledReason: connection.disabledReason,
         userContext: connection.userContext,
+        externalAccountRef: connection.externalAccountRef,
+        lastRefreshedAt: connection.lastRefreshedAt,
+        refreshFailCount: connection.refreshFailCount,
+        lastRefreshError: connection.lastRefreshError,
+        accessTokenExpiresAt: connection.accessTokenExpiresAt,
         createdAt: connection.createdAt,
-        updatedAt: connection.updatedAt,
-        tokenExpiresAt: connection.tokenExpiresAt
+        updatedAt: connection.updatedAt
       }))
     }
   )
@@ -69,7 +76,7 @@ const connectionRoutes: FastifyPluginAsync = async (app) => {
         return reply.status(404).send({ message: "API not found" })
       }
 
-      if (api.authType !== "oauth2") {
+      if (api.defaultAuthorityMode !== "OAUTH2") {
         return reply.status(400).send({ message: "This API does not use OAuth2" })
       }
 
@@ -103,7 +110,7 @@ const connectionRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const { apiSlug } = request.params as { apiSlug: string }
-      const body = (request.body ?? {}) as { granted?: boolean }
+      const body = (request.body ?? {}) as { granted?: boolean; canBackgroundExecute?: boolean }
       if (!body.granted) {
         return reply.status(400).send({ message: "Device permission was not granted" })
       }
@@ -118,6 +125,7 @@ const connectionRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const encryptedToken = encryptionService.encrypt("device_permission_granted")
+      const now = new Date()
 
       const connection = await prisma.userApiConnection.upsert({
         where: {
@@ -127,24 +135,78 @@ const connectionRoutes: FastifyPluginAsync = async (app) => {
           }
         },
         update: {
-          encryptedToken: asPrismaBytes(encryptedToken.encrypted),
-          encryptedRefresh: null,
-          tokenIv: asPrismaBytes(encryptedToken.iv),
-          tokenExpiresAt: null,
+          encryptedAccessToken: asPrismaBytes(encryptedToken.encrypted),
+          accessTokenIv: asPrismaBytes(encryptedToken.iv),
+          accessTokenExpiresAt: null,
+          encryptedRefreshToken: null,
+          refreshTokenIv: null,
+          refreshTokenExpiresAt: null,
           scopes: ["device_permission:granted"],
-          isActive: true,
-          revokedAt: null
+          status: "ACTIVE",
+          revokedAt: null,
+          lastRefreshedAt: now,
+          refreshFailCount: 0,
+          lastRefreshError: null,
+          disabledAt: null,
+          disabledReason: null,
+          disabledReasonCode: null
         },
         create: {
           userId: request.authUser.userId,
           apiId: api.id,
-          encryptedToken: asPrismaBytes(encryptedToken.encrypted),
-          encryptedRefresh: null,
-          tokenIv: asPrismaBytes(encryptedToken.iv),
-          tokenExpiresAt: null,
+          encryptedAccessToken: asPrismaBytes(encryptedToken.encrypted),
+          accessTokenIv: asPrismaBytes(encryptedToken.iv),
+          accessTokenExpiresAt: null,
+          encryptedRefreshToken: null,
+          refreshTokenIv: null,
+          refreshTokenExpiresAt: null,
           scopes: ["device_permission:granted"],
-          isActive: true,
-          revokedAt: null
+          status: "ACTIVE",
+          revokedAt: null,
+          lastRefreshedAt: now,
+          refreshFailCount: 0,
+          lastRefreshError: null
+        }
+      })
+
+      await prisma.userApiConnectionDeviceState.upsert({
+        where: {
+          userApiConnectionId_userDeviceId: {
+            userApiConnectionId: connection.id,
+            userDeviceId: request.authUser.userDeviceId
+          }
+        },
+        update: {
+          permissionStatus: "GRANTED",
+          canBackgroundExecute: body.canBackgroundExecute ?? true,
+          grantedAt: now,
+          lastCheckedAt: now,
+          details: {
+            source: "device_permission_route"
+          }
+        },
+        create: {
+          userApiConnectionId: connection.id,
+          userDeviceId: request.authUser.userDeviceId,
+          permissionStatus: "GRANTED",
+          canBackgroundExecute: body.canBackgroundExecute ?? true,
+          grantedAt: now,
+          lastCheckedAt: now,
+          details: {
+            source: "device_permission_route"
+          }
+        }
+      })
+
+      await prisma.userApiConnectionEvent.create({
+        data: {
+          userApiConnectionId: connection.id,
+          eventType: "CONNECTED",
+          message: "Device permission granted",
+          metadata: {
+            userDeviceId: request.authUser.userDeviceId,
+            apiSlug
+          }
         }
       })
 
@@ -155,12 +217,12 @@ const connectionRoutes: FastifyPluginAsync = async (app) => {
         apiName: api.name,
         apiIconUrl: api.iconUrl,
         scopes: connection.scopes,
-        isActive: connection.isActive,
+        status: connection.status,
         revokedAt: connection.revokedAt,
         userContext: connection.userContext,
         createdAt: connection.createdAt,
         updatedAt: connection.updatedAt,
-        tokenExpiresAt: connection.tokenExpiresAt
+        accessTokenExpiresAt: connection.accessTokenExpiresAt
       }
     }
   )
@@ -194,17 +256,14 @@ const connectionRoutes: FastifyPluginAsync = async (app) => {
 
     const tokenResponse = await exchangeCodeForTokens(api, query.code)
 
-    const encryptedToken = encryptionService.encrypt(tokenResponse.access_token)
+    const encryptedAccess = encryptionService.encrypt(tokenResponse.access_token)
     const encryptedRefresh = tokenResponse.refresh_token
       ? encryptionService.encrypt(tokenResponse.refresh_token)
       : null
-    const encodedRefresh = encryptedRefresh
-      ? Buffer.concat([encryptedRefresh.iv, encryptedRefresh.encrypted])
-      : null
 
     const oauthConfig = api.oauthConfig as { scopes?: string[] } | null
-    const scopes = tokenResponse.scope?.split(" ") ?? oauthConfig?.scopes ?? []
-    const tokenExpiresAt = tokenResponse.expires_in
+    const scopes = tokenResponse.scope?.split(" ").filter(Boolean) ?? oauthConfig?.scopes ?? []
+    const accessTokenExpiresAt = tokenResponse.expires_in
       ? new Date(Date.now() + tokenResponse.expires_in * 1000)
       : null
 
@@ -216,24 +275,52 @@ const connectionRoutes: FastifyPluginAsync = async (app) => {
         }
       },
       update: {
-        encryptedToken: asPrismaBytes(encryptedToken.encrypted),
-        encryptedRefresh: encodedRefresh ? asPrismaBytes(encodedRefresh) : null,
-        tokenIv: asPrismaBytes(encryptedToken.iv),
-        tokenExpiresAt,
+        encryptedAccessToken: asPrismaBytes(encryptedAccess.encrypted),
+        accessTokenIv: asPrismaBytes(encryptedAccess.iv),
+        accessTokenExpiresAt,
+        encryptedRefreshToken: encryptedRefresh ? asPrismaBytes(encryptedRefresh.encrypted) : null,
+        refreshTokenIv: encryptedRefresh ? asPrismaBytes(encryptedRefresh.iv) : null,
+        refreshTokenExpiresAt: null,
         scopes,
-        isActive: true,
-        revokedAt: null
+        status: "ACTIVE",
+        revokedAt: null,
+        lastRefreshedAt: new Date(),
+        refreshFailCount: 0,
+        lastRefreshError: null,
+        disabledAt: null,
+        disabledReason: null,
+        disabledReasonCode: null,
+        credentialVersion: {
+          increment: 1
+        }
       },
       create: {
         userId: statePayload.userId,
         apiId: api.id,
-        encryptedToken: asPrismaBytes(encryptedToken.encrypted),
-        encryptedRefresh: encodedRefresh ? asPrismaBytes(encodedRefresh) : null,
-        tokenIv: asPrismaBytes(encryptedToken.iv),
-        tokenExpiresAt,
+        encryptedAccessToken: asPrismaBytes(encryptedAccess.encrypted),
+        accessTokenIv: asPrismaBytes(encryptedAccess.iv),
+        accessTokenExpiresAt,
+        encryptedRefreshToken: encryptedRefresh ? asPrismaBytes(encryptedRefresh.encrypted) : null,
+        refreshTokenIv: encryptedRefresh ? asPrismaBytes(encryptedRefresh.iv) : null,
+        refreshTokenExpiresAt: null,
         scopes,
-        isActive: true,
-        revokedAt: null
+        status: "ACTIVE",
+        revokedAt: null,
+        lastRefreshedAt: new Date(),
+        refreshFailCount: 0,
+        lastRefreshError: null
+      }
+    })
+
+    await prisma.userApiConnectionEvent.create({
+      data: {
+        userApiConnectionId: connection.id,
+        eventType: "CONNECTED",
+        message: "OAuth connection established",
+        metadata: {
+          apiSlug: api.slug,
+          scopes
+        }
       }
     })
 
@@ -274,10 +361,19 @@ const connectionRoutes: FastifyPluginAsync = async (app) => {
       await prisma.userApiConnection.update({
         where: { id },
         data: {
-          isActive: false,
+          status: "REVOKED",
           revokedAt: new Date()
         }
       })
+
+      await prisma.userApiConnectionEvent.create({
+        data: {
+          userApiConnectionId: id,
+          eventType: "MANUALLY_DISCONNECTED",
+          message: "Connection disconnected by user"
+        }
+      })
+
       return { ok: true }
     }
   )

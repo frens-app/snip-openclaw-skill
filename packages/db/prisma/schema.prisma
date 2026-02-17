@@ -7,153 +7,360 @@ datasource db {
 }
 
 model User {
-  id        String   @id @default(uuid()) @db.Uuid
-  email     String   @unique
-  name      String?
+  id    String  @id @default(uuid()) @db.Uuid
+  email String  @unique
+  name  String?
+
+  // Account-wide emergency freeze switch.
+  accessFrozenAt     DateTime? @map("access_frozen_at")
+  accessFreezeReason String?   @map("access_freeze_reason")
+
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  authIdentities  AuthIdentity[]
-  devices         Device[]
-  apiConnections  UserApiConnection[]
-  agentTokens     AgentToken[]
+  authIdentities   AuthIdentity[]
+  userDevices      UserDevice[]
+  authSessions     AuthSession[]
+  userApiConnections UserApiConnection[]
+  agentTokens      AgentToken[]
   approvalRequests ApprovalRequest[]
 
   @@map("users")
 }
 
 model AuthIdentity {
-  id        String       @id @default(uuid()) @db.Uuid
-  userId    String       @db.Uuid @map("user_id")
-  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  provider  AuthProvider
-  subject   String
-  email     String?
-  createdAt DateTime     @default(now()) @map("created_at")
+  id     String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid @map("user_id")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([provider, subject])
+  // Login identity provider (Google/Apple).
+  authService AuthService @map("auth_service")
+  // Provider subject (OIDC "sub" claim).
+  subject String
+  email   String?
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([authService, subject])
   @@index([userId])
   @@map("auth_identities")
 }
 
-enum AuthProvider {
+enum AuthService {
   GOOGLE
   APPLE
 }
 
+enum DevicePlatform {
+  IOS
+  ANDROID
+  MACOS
+  WEB
+}
+
+enum PushProvider {
+  APNS
+}
+
+model UserDevice {
+  // Canonical DB identifier for joins.
+  id String @id @default(uuid()) @db.Uuid
+
+  userId String @db.Uuid @map("user_id")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Stable per-install identifier from client; used for upsert registration.
+  installId String @map("install_id")
+
+  platform DevicePlatform
+  name     String?
+
+  // Device/app diagnostics for support and routing.
+  osVersion   String? @map("os_version")
+  appVersion  String? @map("app_version")
+  buildNumber String? @map("build_number")
+
+  // APNS notification target.
+  pushProvider       PushProvider? @map("push_provider")
+  pushToken          String?       @map("push_token")
+  pushTokenUpdatedAt DateTime?     @map("push_token_updated_at")
+
+  // Last heartbeat / last seen timestamp.
+  lastSeenAt DateTime @default(now()) @map("last_seen_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  authSessions                    AuthSession[]
+  userApiConnectionStates         UserApiConnectionDeviceState[]
+  autoExecutionTargetedRequests   ProxiedRequest[] @relation("auto_execution_target_user_device")
+
+  @@unique([userId, installId])
+  @@index([userId])
+  @@index([userId, lastSeenAt])
+  @@map("user_devices")
+}
+
+model AuthSession {
+  id String @id @default(uuid()) @db.Uuid
+
+  userId String @db.Uuid @map("user_id")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  userDeviceId String @db.Uuid @map("user_device_id")
+  userDevice   UserDevice @relation(fields: [userDeviceId], references: [id], onDelete: Cascade)
+
+  // Store hash only; never store raw refresh token.
+  refreshTokenHash     String @map("refresh_token_hash")
+  refreshTokenFamilyId String @map("refresh_token_family_id")
+
+  // Optional current access token jti for observability.
+  currentAccessJti String? @map("current_access_jti")
+
+  // Session token windows.
+  expiresAt        DateTime @map("expires_at")
+  refreshExpiresAt DateTime @map("refresh_expires_at")
+
+  revokedAt    DateTime? @map("revoked_at")
+  revokeReason String?   @map("revoke_reason")
+  lastUsedAt   DateTime  @default(now()) @map("last_used_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  approvedRequests   ProxiedRequest[] @relation("approved_by_session")
+  executedRequests   ProxiedRequest[] @relation("executed_by_session")
+  respondedApprovals ApprovalRequest[] @relation("responded_by_session")
+
+  @@index([userId])
+  @@index([userDeviceId])
+  @@index([refreshTokenFamilyId])
+  @@index([revokedAt])
+  @@map("auth_sessions")
+}
+
 // Where an API call is executed.
-// - SERVER_PROVIDER: backend calls the provider directly
-// - IOS_DEVICE: request must be routed to a registered iOS device
 enum ApiExecutionLocation {
   SERVER_PROVIDER
   IOS_DEVICE
 }
 
 // What grants authority for execution.
-// - OAUTH2: provider-issued OAuth credential
-// - DEVICE_PERMISSION: OS-level permission on device
 enum ApiAuthorityMode {
   OAUTH2
   DEVICE_PERMISSION
 }
 
-model Device {
-  id            String   @id @default(uuid()) @db.Uuid
-  userId        String   @db.Uuid @map("user_id")
-  user          User     @relation(fields: [userId], references: [id])
-  name          String
-  expoPushToken String?  @map("expo_push_token")
-  lastActiveAt  DateTime @default(now()) @map("last_active_at")
-  createdAt     DateTime @default(now()) @map("created_at")
-
-  @@index([userId])
-  @@map("devices")
+enum ApiDisableReasonCode {
+  SECURITY_INCIDENT
+  PROVIDER_OUTAGE
+  ABUSE
+  USER_REQUEST
+  COMPLIANCE
+  OTHER
 }
 
 model Api {
-  id                   String           @id @default(uuid()) @db.Uuid
-  slug                 String           @unique
-  name                 String
-  baseUrl              String           @map("base_url")
-  authType             String           @map("auth_type")
-  oauthConfig          Json?            @map("oauth_config")
-  iconUrl              String?          @map("icon_url")
+  id      String @id @default(uuid()) @db.Uuid
+  slug    String @unique
+  name    String
+  baseUrl String @map("base_url")
+
+  oauthConfig Json?  @map("oauth_config")
+  iconUrl     String? @map("icon_url")
+
   // API-level defaults; endpoints can override when needed.
   defaultExecutionLocation ApiExecutionLocation @default(SERVER_PROVIDER) @map("default_execution_location")
-  defaultAuthorityMode ApiAuthorityMode @default(OAUTH2) @map("default_authority_mode")
-  createdAt            DateTime         @default(now()) @map("created_at")
+  defaultAuthorityMode     ApiAuthorityMode     @default(OAUTH2) @map("default_authority_mode")
 
-  endpoints   ApiEndpoint[]
-  connections UserApiConnection[]
+  // Global API kill switch.
+  disabledAt         DateTime?            @map("disabled_at")
+  disabledReasonCode ApiDisableReasonCode? @map("disabled_reason_code")
+  disabledReason     String?              @map("disabled_reason")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  endpoints          ApiEndpoint[]
+  userApiConnections UserApiConnection[]
 
   @@map("apis")
 }
 
 model ApiEndpoint {
-  id                  String       @id @default(uuid()) @db.Uuid
-  apiId               String       @db.Uuid @map("api_id")
-  api                 Api          @relation(fields: [apiId], references: [id])
-  slug                String
-  method              String
-  pathPattern         String       @map("path_pattern")
-  dangerLevel         DangerLevel  @map("danger_level")
-  description         String?
-  defaultApprovalMode ApprovalMode @default(AUTO) @map("default_approval_mode")
+  id          String      @id @default(uuid()) @db.Uuid
+  apiId       String      @db.Uuid @map("api_id")
+  api         Api         @relation(fields: [apiId], references: [id], onDelete: Cascade)
+  slug        String
+  // Optional for non-HTTP local operations.
+  httpMethod  String?     @map("http_method")
+  pathPattern String      @map("path_pattern")
+  operationType ApiEndpointOperationType @map("operation_type")
+  description String?
+
+  defaultApprovalMode ApprovalMode   @default(AUTO) @map("default_approval_mode")
   // Allowed approval choices for this endpoint. Some endpoints may disallow AUTO.
-  validApprovalModes  ApprovalMode[] @default([AUTO, NOTIFY, BLOCK]) @map("valid_approval_modes")
+  validApprovalModes  ApprovalMode[] @default([AUTO, MANUAL, BLOCK]) @map("valid_approval_modes")
+
   // Optional endpoint override.
   // If null, inherit from Api.defaultExecutionLocation/defaultAuthorityMode.
-  executionLocation       ApiExecutionLocation? @map("execution_location")
-  authorityMode       ApiAuthorityMode? @map("authority_mode")
-  createdAt           DateTime     @default(now()) @map("created_at")
+  executionLocation ApiExecutionLocation? @map("execution_location")
+  authorityMode     ApiAuthorityMode?     @map("authority_mode")
+
+  // Global endpoint kill switch.
+  disabledAt         DateTime?             @map("disabled_at")
+  disabledReasonCode ApiDisableReasonCode? @map("disabled_reason_code")
+  disabledReason     String?               @map("disabled_reason")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   agentPermissions AgentPermission[]
+  proxiedRequests  ProxiedRequest[]
 
   @@unique([apiId, slug])
   @@index([apiId])
   @@map("api_endpoints")
 }
 
-enum DangerLevel {
+enum ApiEndpointOperationType {
   READ
   WRITE
   UPDATE
   DELETE
 }
 
-model UserApiConnection {
-  id               String   @id @default(uuid()) @db.Uuid
-  userId           String   @db.Uuid @map("user_id")
-  user             User     @relation(fields: [userId], references: [id])
-  apiId            String   @db.Uuid @map("api_id")
-  api              Api      @relation(fields: [apiId], references: [id])
-  encryptedToken   Bytes    @map("encrypted_token")
-  encryptedRefresh Bytes?   @map("encrypted_refresh")
-  tokenIv          Bytes    @map("token_iv")
-  tokenExpiresAt   DateTime? @map("token_expires_at")
-  scopes           String[]
-  userContext      String?  @map("user_context")
-  isActive         Boolean  @default(true) @map("is_active")
-  revokedAt        DateTime? @map("revoked_at")
-  createdAt        DateTime @default(now()) @map("created_at")
-  updatedAt        DateTime @updatedAt @map("updated_at")
+enum UserApiConnectionStatus {
+  ACTIVE
+  NEEDS_REAUTH
+  REVOKED
+  ERROR
+}
 
+model UserApiConnection {
+  id     String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid @map("user_id")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  apiId String @db.Uuid @map("api_id")
+  api   Api    @relation(fields: [apiId], references: [id], onDelete: Cascade)
+
+  // e.g. Gmail address; preserves future multi-account migration path.
+  externalAccountRef String? @map("external_account_ref")
+
+  encryptedAccessToken  Bytes    @map("encrypted_access_token")
+  accessTokenIv         Bytes    @map("access_token_iv")
+  accessTokenExpiresAt  DateTime? @map("access_token_expires_at")
+
+  encryptedRefreshToken Bytes?   @map("encrypted_refresh_token")
+  refreshTokenIv        Bytes?   @map("refresh_token_iv")
+  refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at")
+
+  // Increment on reconnect/token replacement.
+  credentialVersion Int @default(1) @map("credential_version")
+
+  scopes      String[]
+  userContext String? @map("user_context")
+  status      UserApiConnectionStatus @default(ACTIVE)
+
+  // Refresh observability.
+  lastRefreshedAt DateTime? @map("last_refreshed_at")
+  refreshFailCount Int      @default(0) @map("refresh_fail_count")
+  lastRefreshError String?  @map("last_refresh_error")
+
+  // Per-user API kill switch.
+  disabledAt         DateTime?             @map("disabled_at")
+  disabledReasonCode ApiDisableReasonCode? @map("disabled_reason_code")
+  disabledReason     String?               @map("disabled_reason")
+
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  userDeviceStates UserApiConnectionDeviceState[]
+  events           UserApiConnectionEvent[]
+  proxiedRequests  ProxiedRequest[]
+
+  // v1 simplification: one connection per user per API.
   @@unique([userId, apiId])
   @@index([userId])
+  @@index([apiId])
+  @@index([status])
   @@map("user_api_connections")
 }
 
+enum DevicePermissionStatus {
+  UNKNOWN
+  GRANTED
+  DENIED
+}
+
+model UserApiConnectionDeviceState {
+  id String @id @default(uuid()) @db.Uuid
+
+  userApiConnectionId String @db.Uuid @map("user_api_connection_id")
+  userApiConnection   UserApiConnection @relation(fields: [userApiConnectionId], references: [id], onDelete: Cascade)
+
+  userDeviceId String @db.Uuid @map("user_device_id")
+  userDevice   UserDevice @relation(fields: [userDeviceId], references: [id], onDelete: Cascade)
+
+  permissionStatus DevicePermissionStatus @default(UNKNOWN) @map("permission_status")
+  canBackgroundExecute Boolean @default(false) @map("can_background_execute")
+  grantedAt     DateTime? @map("granted_at")
+  lastCheckedAt DateTime  @default(now()) @map("last_checked_at")
+  details       Json?
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([userApiConnectionId, userDeviceId])
+  @@index([userDeviceId])
+  @@map("user_api_connection_device_states")
+}
+
+enum UserApiConnectionEventType {
+  CONNECTED
+  REAUTHORIZED
+  REFRESH_SUCCEEDED
+  REFRESH_FAILED
+  REVOKED
+  DISABLED
+  MANUALLY_DISCONNECTED
+}
+
+model UserApiConnectionEvent {
+  id String @id @default(uuid()) @db.Uuid
+
+  userApiConnectionId String @db.Uuid @map("user_api_connection_id")
+  userApiConnection   UserApiConnection @relation(fields: [userApiConnectionId], references: [id], onDelete: Cascade)
+
+  eventType UserApiConnectionEventType @map("event_type")
+  message   String?
+  metadata  Json?
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userApiConnectionId, createdAt])
+  @@map("user_api_connection_events")
+}
+
 model AgentToken {
-  id        String    @id @default(uuid()) @db.Uuid
-  userId    String    @db.Uuid @map("user_id")
-  user      User      @relation(fields: [userId], references: [id])
-  token     String    @unique
-  label     String
-  platform  String?
+  id String @id @default(uuid()) @db.Uuid
+
+  userId String @db.Uuid @map("user_id")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  token String @unique
+
+  label    String
+  platform AgentPlatform @default(OTHER)
+  maxRequestsPerHour Int @default(120) @map("max_requests_per_hour")
   expiresAt DateTime? @map("expires_at")
   lastUsedAt DateTime? @map("last_used_at")
-  isRevoked Boolean   @default(false) @map("is_revoked")
-  createdAt DateTime  @default(now()) @map("created_at")
+  isRevoked Boolean @default(false) @map("is_revoked")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   permissions AgentPermission[]
   requests    ProxiedRequest[]
@@ -163,15 +370,24 @@ model AgentToken {
   @@map("agent_tokens")
 }
 
+enum AgentPlatform {
+  CLAUDE
+  CHATGPT
+  OTHER
+}
+
 model AgentPermission {
-  id           String       @id @default(uuid()) @db.Uuid
-  agentTokenId String       @db.Uuid @map("agent_token_id")
-  agentToken   AgentToken   @relation(fields: [agentTokenId], references: [id])
-  endpointId   String       @db.Uuid @map("endpoint_id")
-  endpoint     ApiEndpoint  @relation(fields: [endpointId], references: [id])
+  id String @id @default(uuid()) @db.Uuid
+
+  agentTokenId String @db.Uuid @map("agent_token_id")
+  agentToken   AgentToken @relation(fields: [agentTokenId], references: [id], onDelete: Cascade)
+
+  endpointId String @db.Uuid @map("endpoint_id")
+  endpoint   ApiEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+
   approvalMode ApprovalMode @map("approval_mode")
-  grantedAt    DateTime     @default(now()) @map("granted_at")
-  expiresAt    DateTime?    @map("expires_at")
+  grantedAt    DateTime @default(now()) @map("granted_at")
+  expiresAt    DateTime? @map("expires_at")
 
   @@unique([agentTokenId, endpointId])
   @@index([agentTokenId])
@@ -180,56 +396,96 @@ model AgentPermission {
 
 enum ApprovalMode {
   AUTO
-  NOTIFY
+  MANUAL
   BLOCK
 }
 
 model ProxiedRequest {
-  id           String        @id @default(uuid()) @db.Uuid
-  agentTokenId String        @db.Uuid @map("agent_token_id")
-  agentToken   AgentToken    @relation(fields: [agentTokenId], references: [id])
-  method       String
-  requestUrl   String        @map("request_url")
-  requestBody  Json?         @map("request_body")
-  responseBody Json?         @map("response_body")
-  threadId     String?       @map("thread_id")
-  threadType   String?       @map("thread_type")
-  result       RequestResult
-  resultReason String?       @map("result_reason")
-  durationMs   Int?          @map("duration_ms")
-  createdAt    DateTime      @default(now()) @map("created_at")
+  id String @id @default(uuid()) @db.Uuid
+
+  agentTokenId String @db.Uuid @map("agent_token_id")
+  agentToken   AgentToken @relation(fields: [agentTokenId], references: [id], onDelete: Cascade)
+
+  // Connection used to authorize/execute this request.
+  userApiConnectionId String @db.Uuid @map("user_api_connection_id")
+  userApiConnection   UserApiConnection @relation(fields: [userApiConnectionId], references: [id], onDelete: Restrict)
+
+  endpointId String? @db.Uuid @map("endpoint_id")
+  endpoint   ApiEndpoint? @relation(fields: [endpointId], references: [id], onDelete: SetNull)
+
+  httpMethod  String? @map("http_method")
+  requestUrl  String @map("request_url")
+  requestBody Json?  @map("request_body")
+  responseBody Json? @map("response_body")
+  threadId    String? @map("thread_id")
+  threadType  String? @map("thread_type")
+
+  result      ProxiedRequestResult
+  resultReason String? @map("result_reason")
+  durationMs   Int?    @map("duration_ms")
+
+  // Device chosen for background/automatic execution.
+  autoExecutionTargetUserDeviceId String? @db.Uuid @map("auto_execution_target_user_device_id")
+  autoExecutionTargetUserDevice   UserDevice? @relation("auto_execution_target_user_device", fields: [autoExecutionTargetUserDeviceId], references: [id], onDelete: SetNull)
+
+  // Which session approved the request (if applicable).
+  approvedBySessionId String? @db.Uuid @map("approved_by_session_id")
+  approvedBySession   AuthSession? @relation("approved_by_session", fields: [approvedBySessionId], references: [id], onDelete: SetNull)
+
+  // Which session executed local/device action (if applicable).
+  executedBySessionId String? @db.Uuid @map("executed_by_session_id")
+  executedBySession   AuthSession? @relation("executed_by_session", fields: [executedBySessionId], references: [id], onDelete: SetNull)
+
+  // Snapshot of connection credential version used for execution.
+  apiConnectionCredentialVersionUsed Int? @map("api_connection_credential_version_used")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   approvalRequest ApprovalRequest?
 
   @@index([agentTokenId])
+  @@index([userApiConnectionId])
+  @@index([endpointId])
   @@index([createdAt])
   @@map("proxied_requests")
 }
 
-enum RequestResult {
+enum ProxiedRequestResult {
   PENDING
   SUCCESS
   USER_DECLINED
   NO_PERMISSION
   BLOCKED
+  RATE_LIMITED
   EXPIRED
   UPSTREAM_ERROR
   TIMEOUT
 }
 
 model ApprovalRequest {
-  id               String         @id @default(uuid()) @db.Uuid
-  proxiedRequestId String         @unique @db.Uuid @map("proxied_request_id")
-  proxiedRequest   ProxiedRequest @relation(fields: [proxiedRequestId], references: [id])
-  userId           String         @db.Uuid @map("user_id")
-  user             User           @relation(fields: [userId], references: [id])
-  status           ApprovalStatus @default(PENDING)
-  actionSummary    String         @map("action_summary")
-  expiresAt        DateTime       @map("expires_at")
-  respondedAt      DateTime?      @map("responded_at")
-  createdAt        DateTime       @default(now()) @map("created_at")
+  id String @id @default(uuid()) @db.Uuid
+
+  proxiedRequestId String @unique @db.Uuid @map("proxied_request_id")
+  proxiedRequest   ProxiedRequest @relation(fields: [proxiedRequestId], references: [id], onDelete: Cascade)
+
+  userId String @db.Uuid @map("user_id")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  status        ApprovalStatus @default(PENDING)
+  actionSummary String @map("action_summary")
+  expiresAt     DateTime @map("expires_at")
+  respondedAt   DateTime? @map("responded_at")
+
+  // Any trusted session can respond in v1.
+  respondedBySessionId String? @db.Uuid @map("responded_by_session_id")
+  respondedBySession   AuthSession? @relation("responded_by_session", fields: [respondedBySessionId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   @@index([userId, status])
+  @@index([respondedBySessionId])
   @@map("approval_requests")
 }
 

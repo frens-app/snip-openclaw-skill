@@ -1,2 +1,2 @@
-export const APPROVAL_MODES = ["AUTO", "NOTIFY", "BLOCK"];
+export const APPROVAL_MODES = ["AUTO", "MANUAL", "BLOCK"];
 //# sourceMappingURL=approvalModes.js.map

@@ -27,20 +27,20 @@ export async function createApprovalRequest(input: CreateApprovalInput) {
     }
   })
 
-  const devices = await prisma.device.findMany({
+  const userDevices = await prisma.userDevice.findMany({
     where: {
       userId: input.userId,
-      expoPushToken: {
+      pushToken: {
         not: null
       }
     }
   })
 
   await sendPushNotifications(
-    devices
-      .filter((device): device is typeof device & { expoPushToken: string } => Boolean(device.expoPushToken))
+    userDevices
+      .filter((device): device is typeof device & { pushToken: string } => Boolean(device.pushToken))
       .map((device) => ({
-        to: device.expoPushToken,
+        to: device.pushToken,
         title: `${input.agentLabel} requests approval`,
         body: input.actionSummary,
         data: {
@@ -49,9 +49,7 @@ export async function createApprovalRequest(input: CreateApprovalInput) {
           action: input.endpointSlug,
           agent: input.agentLabel,
           summary: input.actionSummary
-        },
-        priority: "high" as const,
-        sound: "default" as const
+        }
       }))
   )
 

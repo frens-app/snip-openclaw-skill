@@ -41,7 +41,7 @@ struct TokenCreateView: View {
           applyRecommendedPreset()
         }
 
-        Text("Default: enables all endpoints with NOTIFY. Recommended: enables all endpoints, AUTO for reads/GETs and NOTIFY for writes/destructive actions.")
+        Text("Default: enables all endpoints with MANUAL. Recommended: enables all endpoints, AUTO for reads/GETs and MANUAL for writes/destructive actions.")
           .font(.footnote)
           .foregroundStyle(.secondary)
       }
@@ -150,7 +150,7 @@ struct TokenCreateView: View {
     if modes.contains(.auto) {
       return .auto
     }
-    return modes.first ?? .notify
+    return modes.first ?? .manual
   }
 
   private func allowedModeLabel(for endpoint: PermissionEndpointDTO) -> String {
@@ -159,13 +159,13 @@ struct TokenCreateView: View {
 
   private func preferredMode(for endpoint: PermissionEndpointDTO, recommended: Bool) -> AgentApprovalMode {
     if !recommended {
-      return allowedModes(for: endpoint).contains(.notify) ? .notify : defaultMode(for: endpoint)
+      return allowedModes(for: endpoint).contains(.manual) ? .manual : defaultMode(for: endpoint)
     }
 
     let method = endpoint.method.uppercased()
     let danger = endpoint.dangerLevel.uppercased()
     let isReadLike = method == "GET" || danger == "READ"
-    let candidate: AgentApprovalMode = isReadLike ? .auto : .notify
+    let candidate: AgentApprovalMode = isReadLike ? .auto : .manual
     return allowedModes(for: endpoint).contains(candidate) ? candidate : defaultMode(for: endpoint)
   }
 

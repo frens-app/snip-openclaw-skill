@@ -2,6 +2,8 @@ import SwiftUI
 
 struct ProfileView: View {
   @EnvironmentObject private var sessionStore: SessionStore
+  @State private var logoutError: String?
+  @State private var isLoggingOut = false
 
   var body: some View {
     List {
@@ -11,7 +13,15 @@ struct ProfileView: View {
 
       Section {
         Button("Log out", role: .destructive) {
-          sessionStore.clearSession()
+          Task { await logout() }
+        }
+        .disabled(isLoggingOut)
+      }
+
+      if let logoutError {
+        Section {
+          Text(logoutError)
+            .foregroundStyle(.red)
         }
       }
     }
@@ -24,6 +34,26 @@ struct ProfileView: View {
       Spacer()
       Text(value)
         .foregroundStyle(.secondary)
+    }
+  }
+
+  @MainActor
+  private func logout() async {
+    isLoggingOut = true
+    logoutError = nil
+    defer { isLoggingOut = false }
+
+    do {
+      let authService = AuthService(
+        apiClient: APIClient(tokenProvider: sessionStore),
+        sessionStore: sessionStore,
+        googleProvider: UnsupportedGoogleProvider(),
+        appleProvider: UnsupportedAppleProvider()
+      )
+      try await authService.signOut()
+    } catch {
+      sessionStore.clearSession()
+      logoutError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
     }
   }
 }

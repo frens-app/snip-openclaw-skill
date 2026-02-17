@@ -4,9 +4,11 @@ import UserNotifications
 @MainActor
 final class PushService: NSObject, ObservableObject {
   private let apiClient: APIClient
+  private let sessionStore: SessionStore
 
-  init(apiClient: APIClient) {
+  init(apiClient: APIClient, sessionStore: SessionStore) {
     self.apiClient = apiClient
+    self.sessionStore = sessionStore
   }
 
   func requestAuthorization() async throws -> Bool {
@@ -15,10 +17,40 @@ final class PushService: NSObject, ObservableObject {
 
   func registerDevice(token: Data) async throws {
     let hexToken = token.map { String(format: "%02.2hhx", $0) }.joined()
+    sessionStore.updatePushTokenHex(hexToken)
+    try await upsertUserDevice(pushToken: hexToken)
+  }
+
+  func upsertUserDevice(pushToken: String? = nil) async throws {
+    guard sessionStore.isAuthenticated else {
+      return
+    }
+
+    let metadata = DeviceMetadataPayload.current(pushToken: pushToken ?? sessionStore.pushTokenHex)
+    let payload = UserDeviceUpsertPayload(
+      installId: sessionStore.installId,
+      platform: "IOS",
+      name: metadata.name,
+      osVersion: metadata.osVersion,
+      appVersion: metadata.appVersion,
+      buildNumber: metadata.buildNumber,
+      pushToken: pushToken ?? sessionStore.pushTokenHex
+    )
+
     _ = try await apiClient.request(
-      "devices/register",
+      "user-devices/upsert",
       method: "POST",
-      body: ["platform": "ios", "pushToken": hexToken]
+      body: payload
     ) as EmptyResponse
   }
+}
+
+private struct UserDeviceUpsertPayload: Encodable {
+  let installId: String
+  let platform: String
+  let name: String?
+  let osVersion: String?
+  let appVersion: String?
+  let buildNumber: String?
+  let pushToken: String?
 }

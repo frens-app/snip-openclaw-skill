@@ -1,4 +1,4 @@
-import { prisma, Prisma, type RequestResult } from "@snip/db"
+import { prisma, Prisma, type ProxiedRequestResult } from "@snip/db"
 import type {
   AgentPermissionsResponse,
   ApprovalMode,
@@ -34,7 +34,7 @@ function parseResponseBody(contentType: string | null, rawText: string): Record<
   return { raw: rawText }
 }
 
-function resultReason(result: RequestResult | ProxyResult, upstreamStatus?: number): string {
+function resultReason(result: ProxiedRequestResult | ProxyResult, upstreamStatus?: number): string {
   switch (result) {
     case "SUCCESS":
       return "Request completed successfully"
@@ -42,6 +42,8 @@ function resultReason(result: RequestResult | ProxyResult, upstreamStatus?: numb
       return "The agent token does not have permission for this endpoint"
     case "BLOCKED":
       return "This endpoint is blocked for the current agent token"
+    case "RATE_LIMITED":
+      return "This token exceeded its maximum request volume"
     case "EXPIRED":
       return "The token or permission is expired"
     case "USER_DECLINED":
@@ -100,8 +102,9 @@ async function waitForDeviceExecution(
   return null
 }
 
-function buildActionSummary(method: string, endpointPath: string, body?: Record<string, unknown>): string {
-  const base = `${method.toUpperCase()} ${endpointPath}`
+function buildActionSummary(httpMethod: string | null, endpointPath: string, body?: Record<string, unknown>): string {
+  const methodLabel = httpMethod ? httpMethod.toUpperCase() : "ACTION"
+  const base = `${methodLabel} ${endpointPath}`
   if (!body) {
     return base
   }
@@ -190,7 +193,8 @@ async function fetchAgentToken(token: string) {
             }
           }
         }
-      }
+      },
+      user: true
     }
   })
 }
@@ -203,7 +207,7 @@ type ResolveResult =
       kind: "ok"
       agentToken: AgentTokenRecord
       permission: AgentPermissionRecord
-      method: string
+      httpMethod: string | null
       endpointPath: string
     }
   | {
@@ -213,7 +217,7 @@ type ResolveResult =
 
 async function resolveProxyRequest(agentOpaqueToken: string, request: ProxyRequest): Promise<ResolveResult> {
   const endpointPath = normalizeEndpoint(request.endpoint)
-  const method = (request.method ?? "GET").toUpperCase()
+  const requestedHttpMethod = request.method?.toUpperCase() ?? null
 
   const agentToken = await fetchAgentToken(agentOpaqueToken)
   if (!agentToken) {
@@ -233,6 +237,19 @@ async function resolveProxyRequest(agentOpaqueToken: string, request: ProxyReque
     where: { id: agentToken.id },
     data: { lastUsedAt: new Date() }
   })
+
+  if (agentToken.user.accessFrozenAt) {
+    return {
+      kind: "error",
+      response: toProxyResponse({
+        requestUrl: endpointPath,
+        requestBody: request.body,
+        responseBody: null,
+        result: "BLOCKED",
+        resultReason: "User access is frozen"
+      })
+    }
+  }
 
   if (agentToken.isRevoked) {
     return {
@@ -260,12 +277,32 @@ async function resolveProxyRequest(agentOpaqueToken: string, request: ProxyReque
     }
   }
 
-  const permission = agentToken.permissions.find((candidate) => {
-    return (
-      candidate.endpoint.method.toUpperCase() === method &&
-      matchesPath(candidate.endpoint.pathPattern, endpointPath)
-    )
+  const methodCompatiblePermissions = agentToken.permissions.filter((candidate) => {
+    if (!matchesPath(candidate.endpoint.pathPattern, endpointPath)) {
+      return false
+    }
+
+    if (!requestedHttpMethod) {
+      return true
+    }
+
+    return candidate.endpoint.httpMethod?.toUpperCase() === requestedHttpMethod
   })
+
+  if (!requestedHttpMethod && methodCompatiblePermissions.length > 1) {
+    return {
+      kind: "error",
+      response: toProxyResponse({
+        requestUrl: endpointPath,
+        requestBody: request.body,
+        responseBody: null,
+        result: "NO_PERMISSION",
+        resultReason: "Multiple actions match this endpoint path. Specify method explicitly."
+      })
+    }
+  }
+
+  const permission = methodCompatiblePermissions[0]
 
   if (!permission) {
     return {
@@ -275,7 +312,33 @@ async function resolveProxyRequest(agentOpaqueToken: string, request: ProxyReque
         requestBody: request.body,
         responseBody: null,
         result: "NO_PERMISSION",
-        resultReason: "No permission grants this method and endpoint path"
+        resultReason: "No permission grants this endpoint path and method"
+      })
+    }
+  }
+
+  if (permission.endpoint.api.disabledAt) {
+    return {
+      kind: "error",
+      response: toProxyResponse({
+        requestUrl: endpointPath,
+        requestBody: request.body,
+        responseBody: null,
+        result: "BLOCKED",
+        resultReason: "API is temporarily disabled"
+      })
+    }
+  }
+
+  if (permission.endpoint.disabledAt) {
+    return {
+      kind: "error",
+      response: toProxyResponse({
+        requestUrl: endpointPath,
+        requestBody: request.body,
+        responseBody: null,
+        result: "BLOCKED",
+        resultReason: "Endpoint is temporarily disabled"
       })
     }
   }
@@ -310,9 +373,31 @@ async function resolveProxyRequest(agentOpaqueToken: string, request: ProxyReque
     kind: "ok",
     agentToken,
     permission,
-    method,
+    httpMethod: requestedHttpMethod ?? permission.endpoint.httpMethod?.toUpperCase() ?? null,
     endpointPath
   }
+}
+
+async function pickAutoExecutionTargetUserDeviceId(userApiConnectionId: string): Promise<string | null> {
+  const state = await prisma.userApiConnectionDeviceState.findFirst({
+    where: {
+      userApiConnectionId,
+      permissionStatus: "GRANTED",
+      canBackgroundExecute: true
+    },
+    include: {
+      userDevice: true
+    },
+    orderBy: [
+      {
+        userDevice: {
+          lastSeenAt: "desc"
+        }
+      }
+    ]
+  })
+
+  return state?.userDeviceId ?? null
 }
 
 async function callUpstream(options: {
@@ -403,7 +488,7 @@ export async function processProxyRequest(
     return resolved.response
   }
 
-  const { agentToken, permission, method, endpointPath } = resolved
+  const { agentToken, permission, httpMethod, endpointPath } = resolved
   const executionLocation =
     permission.endpoint.executionLocation ?? permission.endpoint.api.defaultExecutionLocation
 
@@ -416,13 +501,62 @@ export async function processProxyRequest(
     }
   })
 
-  if (!connection || !connection.isActive) {
+  if (!connection || connection.status !== "ACTIVE" || connection.disabledAt) {
     return toProxyResponse({
       requestUrl: endpointPath,
       requestBody: request.body,
       responseBody: null,
       result: "UPSTREAM_ERROR",
       resultReason: "User has no active connection for this API"
+    })
+  }
+
+  const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000)
+  const recentRequestCount = await prisma.proxiedRequest.count({
+    where: {
+      agentTokenId: agentToken.id,
+      createdAt: {
+        gte: oneHourAgo
+      }
+    }
+  })
+
+  if (recentRequestCount >= agentToken.maxRequestsPerHour) {
+    const rateLimitReason = `This token exceeded maxRequestsPerHour (${agentToken.maxRequestsPerHour})`
+    const rateLimitedCreateData: Prisma.ProxiedRequestUncheckedCreateInput = {
+      agentTokenId: agentToken.id,
+      userApiConnectionId: connection.id,
+      endpointId: permission.endpoint.id,
+      httpMethod,
+      requestUrl: endpointPath,
+      result: "RATE_LIMITED",
+      resultReason: rateLimitReason,
+      apiConnectionCredentialVersionUsed: connection.credentialVersion
+    }
+
+    if (request.body !== undefined) {
+      rateLimitedCreateData.requestBody = request.body as Prisma.InputJsonValue
+    }
+
+    if (request.threadId !== undefined) {
+      rateLimitedCreateData.threadId = request.threadId
+    }
+
+    if (request.threadType !== undefined) {
+      rateLimitedCreateData.threadType = request.threadType
+    }
+
+    await prisma.proxiedRequest.create({
+      data: rateLimitedCreateData
+    })
+
+    return toProxyResponse({
+      requestUrl: endpointPath,
+      requestBody: request.body,
+      responseBody: null,
+      result: "RATE_LIMITED",
+      resultReason: rateLimitReason,
+      userContext: connection.userContext ?? undefined
     })
   }
 
@@ -460,8 +594,8 @@ export async function processProxyRequest(
   } else {
     try {
       accessToken = encryptionService.decrypt(
-        Buffer.from(connection.encryptedToken),
-        Buffer.from(connection.tokenIv)
+        Buffer.from(connection.encryptedAccessToken),
+        Buffer.from(connection.accessTokenIv)
       )
     } catch {
       return toProxyResponse({
@@ -478,13 +612,16 @@ export async function processProxyRequest(
 
   const createData: Prisma.ProxiedRequestUncheckedCreateInput = {
     agentTokenId: agentToken.id,
-    method,
+    userApiConnectionId: connection.id,
+    endpointId: permission.endpoint.id,
+    httpMethod,
     requestUrl: endpointPath,
-    result: executionLocation === "IOS_DEVICE" || permission.approvalMode === "NOTIFY" ? "PENDING" : "SUCCESS",
+    result: executionLocation === "IOS_DEVICE" || permission.approvalMode === "MANUAL" ? "PENDING" : "SUCCESS",
     resultReason:
-      executionLocation === "IOS_DEVICE" || permission.approvalMode === "NOTIFY"
+      executionLocation === "IOS_DEVICE" || permission.approvalMode === "MANUAL"
         ? resultReason("PENDING")
-        : resultReason("SUCCESS")
+        : resultReason("SUCCESS"),
+    apiConnectionCredentialVersionUsed: connection.credentialVersion
   }
 
   if (request.body !== undefined) {
@@ -499,12 +636,19 @@ export async function processProxyRequest(
     createData.threadType = request.threadType
   }
 
+  if (executionLocation === "IOS_DEVICE" && permission.approvalMode === "AUTO") {
+    const targetUserDeviceId = await pickAutoExecutionTargetUserDeviceId(connection.id)
+    if (targetUserDeviceId) {
+      createData.autoExecutionTargetUserDeviceId = targetUserDeviceId
+    }
+  }
+
   const proxiedRequest = await prisma.proxiedRequest.create({
     data: createData
   })
 
-  if (permission.approvalMode === "NOTIFY") {
-    const actionSummary = buildActionSummary(method, endpointPath, request.body)
+  if (permission.approvalMode === "MANUAL") {
+    const actionSummary = buildActionSummary(httpMethod, endpointPath, request.body)
 
     try {
       const approval = await createApprovalRequest({
@@ -596,7 +740,7 @@ export async function processProxyRequest(
   let upstreamResponse = await callUpstream({
     baseUrl: permission.endpoint.api.baseUrl,
     endpointPath,
-    method,
+    method: httpMethod ?? "GET",
     ...(request.query !== undefined ? { query: request.query } : {}),
     ...(request.body !== undefined ? { body: request.body } : {}),
     accessToken
@@ -608,7 +752,7 @@ export async function processProxyRequest(
       upstreamResponse = await callUpstream({
         baseUrl: permission.endpoint.api.baseUrl,
         endpointPath,
-        method,
+        method: httpMethod ?? "GET",
         ...(request.query !== undefined ? { query: request.query } : {}),
         ...(request.body !== undefined ? { body: request.body } : {}),
         accessToken: refreshResult.accessToken
@@ -680,7 +824,8 @@ export async function getAgentPermissions(
       apiSlug: permission.endpoint.api.slug,
       endpointSlug: permission.endpoint.slug,
       endpointDescription: permission.endpoint.description,
-      method: permission.endpoint.method,
+      httpMethod: permission.endpoint.httpMethod ?? null,
+      method: permission.endpoint.httpMethod ?? "ACTION",
       approvalMode: permission.approvalMode as ApprovalMode,
       permissionExpiresAt: permission.expiresAt?.toISOString() ?? null
     }))

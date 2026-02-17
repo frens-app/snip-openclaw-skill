@@ -2,7 +2,7 @@ import type { ApprovalMode } from "./api.js"
 
 export interface ProxyRequest {
   endpoint: string
-  method?: "GET" | "POST" | "PUT" | "DELETE"
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
   body?: Record<string, unknown>
   query?: Record<string, string | number | boolean>
   threadId?: string
@@ -14,6 +14,7 @@ export type ProxyResult =
   | "USER_DECLINED"
   | "NO_PERMISSION"
   | "BLOCKED"
+  | "RATE_LIMITED"
   | "EXPIRED"
   | "UPSTREAM_ERROR"
   | "TIMEOUT"
@@ -29,14 +30,15 @@ export interface ProxyResponse {
 
 export interface AgentPermissionsResponse {
   agentLabel: string
-  platform: string | null
+  platform: string
   tokenExpiresAt: string | null
   permissions: {
     apiName: string
     apiSlug: string
     endpointSlug: string
     endpointDescription: string | null
-    method: string
+    httpMethod: string | null
+    method?: string | null
     approvalMode: ApprovalMode
     permissionExpiresAt: string | null
   }[]

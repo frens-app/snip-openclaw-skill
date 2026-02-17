@@ -24,12 +24,12 @@ export function matchesPath(pathPattern: string, requestPath: string): boolean {
 export function matchEndpoint(
   endpoints: ApiEndpoint[],
   requestPath: string,
-  method: string
+  httpMethod?: string | null
 ): ApiEndpoint | null {
-  const requestMethod = method.toUpperCase()
+  const requestMethod = httpMethod?.toUpperCase()
 
   for (const endpoint of endpoints) {
-    if (endpoint.method.toUpperCase() !== requestMethod) {
+    if (requestMethod && endpoint.httpMethod?.toUpperCase() !== requestMethod) {
       continue
     }
     if (matchesPath(endpoint.pathPattern, requestPath)) {

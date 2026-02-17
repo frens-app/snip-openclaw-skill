@@ -91,8 +91,13 @@ struct UserDTO: Codable {
   let name: String?
 }
 
-struct SessionDTO: Codable {
-  let token: String
+struct AuthSessionDTO: Codable {
+  let accessToken: String
+  let accessTokenExpiresAt: Date
+  let refreshToken: String
+  let refreshTokenExpiresAt: Date?
+  let sessionId: String
+  let userDeviceId: String
   let user: UserDTO
 }
 
@@ -108,14 +113,13 @@ struct ConnectionDTO: Codable, Identifiable {
   let userContext: String?
   let createdAt: Date
   let updatedAt: Date
-  let tokenExpiresAt: Date?
+  let accessTokenExpiresAt: Date?
 }
 
 struct ApiDTO: Codable, Identifiable {
   let id: String
   let slug: String
   let name: String
-  let authType: String
   let iconUrl: String?
 }
 
@@ -203,6 +207,7 @@ struct AgentTokenDTO: Codable, Identifiable {
   let id: String
   let label: String
   let platform: String?
+  let maxRequestsPerHour: Int?
   let expiresAt: Date?
   let lastUsedAt: Date?
   let isRevoked: Bool
@@ -212,7 +217,7 @@ struct AgentTokenDTO: Codable, Identifiable {
 
 enum AgentApprovalMode: String, Codable, CaseIterable {
   case auto = "AUTO"
-  case notify = "NOTIFY"
+  case manual = "MANUAL"
   case block = "BLOCK"
 }
 
@@ -266,6 +271,7 @@ struct AgentTokenDetailDTO: Codable, Identifiable {
   let token: String
   let label: String
   let platform: String?
+  let maxRequestsPerHour: Int?
   let expiresAt: Date?
   let isRevoked: Bool
   let createdAt: Date

@@ -1,6 +1,20 @@
 import type { FastifyPluginAsync } from "fastify"
 import { prisma, Prisma } from "@snip/db"
 
+function withMethodAliasesForApproval(approval: any) {
+  const proxiedRequest = approval.proxiedRequest ?? null
+  return {
+    ...approval,
+    method: proxiedRequest?.httpMethod ?? "ACTION",
+    proxiedRequest: proxiedRequest
+      ? {
+          ...proxiedRequest,
+          method: proxiedRequest.httpMethod ?? "ACTION"
+        }
+      : proxiedRequest
+  }
+}
+
 const approvalRoutes: FastifyPluginAsync = async (app) => {
   app.get(
     "/",
@@ -47,7 +61,7 @@ const approvalRoutes: FastifyPluginAsync = async (app) => {
       })
 
       return {
-        data: approvals,
+        data: approvals.map((approval) => withMethodAliasesForApproval(approval)),
         nextCursor: approvals.length === limit ? approvals.at(-1)?.id ?? null : null
       }
     }
@@ -79,7 +93,7 @@ const approvalRoutes: FastifyPluginAsync = async (app) => {
         return reply.status(404).send({ message: "Approval request not found" })
       }
 
-      return approval
+      return withMethodAliasesForApproval(approval)
     }
   )
 
@@ -101,7 +115,10 @@ const approvalRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const approval = await prisma.approvalRequest.findUnique({
-        where: { id }
+        where: { id },
+        include: {
+          proxiedRequest: true
+        }
       })
 
       if (!approval || approval.userId !== request.authUser.userId) {
@@ -116,7 +133,8 @@ const approvalRoutes: FastifyPluginAsync = async (app) => {
         const expired = await prisma.approvalRequest.update({
           where: { id },
           data: {
-            status: "EXPIRED"
+            status: "EXPIRED",
+            respondedBySessionId: request.authUser.sessionId
           }
         })
 
@@ -126,19 +144,23 @@ const approvalRoutes: FastifyPluginAsync = async (app) => {
           },
           data: {
             result: "TIMEOUT",
-            resultReason: "User did not respond to approval request within 90 seconds"
+            resultReason: "User did not respond to approval request within 90 seconds",
+            approvedBySessionId: request.authUser.sessionId
           }
         })
 
         return reply.status(410).send(expired)
       }
 
+      const updateData: Prisma.ApprovalRequestUncheckedUpdateInput = {
+        status: body.decision,
+        respondedAt: new Date(),
+        respondedBySessionId: request.authUser.sessionId
+      }
+
       const updated = await prisma.approvalRequest.update({
         where: { id },
-        data: {
-          status: body.decision,
-          respondedAt: new Date()
-        }
+        data: updateData
       })
 
       if (body.decision === "DENIED") {
@@ -148,7 +170,17 @@ const approvalRoutes: FastifyPluginAsync = async (app) => {
           },
           data: {
             result: "USER_DECLINED",
-            resultReason: "The user denied the approval request"
+            resultReason: "The user denied the approval request",
+            approvedBySessionId: request.authUser.sessionId
+          }
+        })
+      } else {
+        await prisma.proxiedRequest.update({
+          where: {
+            id: approval.proxiedRequestId
+          },
+          data: {
+            approvedBySessionId: request.authUser.sessionId
           }
         })
       }
@@ -194,24 +226,33 @@ const approvalRoutes: FastifyPluginAsync = async (app) => {
         return reply.status(409).send({ message: "Approval request is already resolved" })
       }
 
+      if (
+        approval.proxiedRequest.autoExecutionTargetUserDeviceId &&
+        approval.proxiedRequest.autoExecutionTargetUserDeviceId !== request.authUser.userDeviceId
+      ) {
+        return reply.status(403).send({ message: "This request is targeted to a different user device" })
+      }
+
       const durationMs = Math.max(Date.now() - approval.proxiedRequest.createdAt.getTime(), 0)
-      const updateData: Prisma.ProxiedRequestUncheckedUpdateInput = {
+      const proxiedUpdateData: Prisma.ProxiedRequestUncheckedUpdateInput = {
         result: body.result,
         resultReason:
           body.resultReason?.trim() ||
           (body.result === "SUCCESS"
             ? "Request completed on iOS device"
             : "iOS device execution failed"),
-        durationMs
+        durationMs,
+        approvedBySessionId: request.authUser.sessionId,
+        executedBySessionId: request.authUser.sessionId
       }
 
       if (body.requestUrl?.trim()) {
-        updateData.requestUrl = body.requestUrl.trim()
+        proxiedUpdateData.requestUrl = body.requestUrl.trim()
       }
 
       if (body.responseBodyJson?.trim()) {
         try {
-          updateData.responseBody = JSON.parse(body.responseBodyJson) as Prisma.InputJsonValue
+          proxiedUpdateData.responseBody = JSON.parse(body.responseBodyJson) as Prisma.InputJsonValue
         } catch {
           return reply.status(400).send({ message: "responseBodyJson must be valid JSON" })
         }
@@ -220,13 +261,14 @@ const approvalRoutes: FastifyPluginAsync = async (app) => {
       const [, updatedApproval] = await prisma.$transaction([
         prisma.proxiedRequest.update({
           where: { id: approval.proxiedRequestId },
-          data: updateData
+          data: proxiedUpdateData
         }),
         prisma.approvalRequest.update({
           where: { id },
           data: {
             status: "APPROVED",
-            respondedAt: new Date()
+            respondedAt: new Date(),
+            respondedBySessionId: request.authUser.sessionId
           }
         })
       ])

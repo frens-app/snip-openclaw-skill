@@ -1,11 +1,8 @@
-export type ApiAuthType = "oauth2" | "api_key"
-
 export interface ApiRegistryEntry {
   id: string
   slug: string
   name: string
   baseUrl: string
-  authType: ApiAuthType
   iconUrl?: string | null
 }
 
@@ -14,9 +11,11 @@ export interface ApiEndpointDefinition {
   apiId: string
   apiSlug: string
   slug: string
-  method: HttpMethod
+  httpMethod?: HttpMethod | null
+  method?: HttpMethod | null
   pathPattern: string
-  dangerLevel: DangerLevel
+  operationType: ApiEndpointOperationType
+  dangerLevel?: ApiEndpointOperationType
   defaultApprovalMode: ApprovalMode
   validApprovalModes: ApprovalMode[]
   description?: string | null
@@ -24,5 +23,5 @@ export interface ApiEndpointDefinition {
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
 
-export type DangerLevel = "READ" | "WRITE" | "UPDATE" | "DELETE"
-export type ApprovalMode = "AUTO" | "NOTIFY" | "BLOCK"
+export type ApiEndpointOperationType = "READ" | "WRITE" | "UPDATE" | "DELETE"
+export type ApprovalMode = "AUTO" | "MANUAL" | "BLOCK"

@@ -26,7 +26,7 @@ export default async function ReferencePage() {
       <section className="card" style={{ marginBottom: 12 }}>
         <h2 style={{ marginTop: 0 }}>Behavior</h2>
         <p>
-          Approval wait timeout: <strong>{docs.behaviors.approvals.notifyModeTimeoutSeconds}s</strong>
+          Approval wait timeout: <strong>{docs.behaviors.approvals.manualModeTimeoutSeconds}s</strong>
         </p>
         <ul>
           {docs.behaviors.approvals.notes.map((note) => (
@@ -51,11 +51,11 @@ export default async function ReferencePage() {
                 {api.endpoints.map((endpoint) => (
                   <div key={`${api.apiSlug}-${endpoint.endpointSlug}`} className="code">
                     <div>
-                      <strong>{endpoint.method}</strong> {endpoint.pathPattern}
+                      <strong>{endpoint.httpMethod ?? endpoint.method ?? "ACTION"}</strong> {endpoint.pathPattern}
                     </div>
                     <div>{endpoint.endpointSlug}</div>
                     <div>
-                      {endpoint.dangerLevel} · {endpoint.defaultApprovalMode}
+                      {(endpoint.operationType ?? endpoint.dangerLevel)} · {endpoint.defaultApprovalMode}
                     </div>
                   </div>
                 ))}

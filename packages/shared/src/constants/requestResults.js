@@ -4,6 +4,7 @@ export const REQUEST_RESULTS = [
     "USER_DECLINED",
     "NO_PERMISSION",
     "BLOCKED",
+    "RATE_LIMITED",
     "EXPIRED",
     "UPSTREAM_ERROR",
     "TIMEOUT"

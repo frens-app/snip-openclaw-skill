@@ -3,7 +3,9 @@ import Security
 
 final class KeychainStore {
   enum Key: String {
-    case sessionToken = "snip.session.token"
+    case accessToken = "snip.session.access_token"
+    case refreshToken = "snip.session.refresh_token"
+    case installId = "snip.device.install_id"
   }
 
   private let service = "lol.frens.snip"

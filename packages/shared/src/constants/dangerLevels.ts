@@ -1,1 +1,2 @@
-export const DANGER_LEVELS = ["READ", "WRITE", "UPDATE", "DELETE"] as const
+export const API_ENDPOINT_OPERATION_TYPES = ["READ", "WRITE", "UPDATE", "DELETE"] as const
+export const DANGER_LEVELS = API_ENDPOINT_OPERATION_TYPES

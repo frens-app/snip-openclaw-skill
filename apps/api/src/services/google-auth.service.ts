@@ -3,29 +3,23 @@ import { prisma } from "@snip/db"
 import { encryptionService } from "./encryption.service.js"
 import { OAuthTokenExchangeError, refreshAccessToken } from "./oauth.service.js"
 
-const REFRESH_TOKEN_IV_LENGTH = 12
 const EXPIRY_SKEW_MS = 5 * 60 * 1000
 
 type GoogleConnection = Pick<
   UserApiConnection,
-  "id" | "encryptedToken" | "encryptedRefresh" | "tokenIv" | "tokenExpiresAt" | "isActive"
+  | "id"
+  | "encryptedAccessToken"
+  | "accessTokenIv"
+  | "accessTokenExpiresAt"
+  | "encryptedRefreshToken"
+  | "refreshTokenIv"
+  | "status"
 >
 
 interface AccessTokenResult {
   accessToken: string
   refreshed: boolean
   connectionIsUsable: boolean
-}
-
-function decodeEncryptedRefreshToken(encodedRefresh: Buffer): { iv: Buffer; encrypted: Buffer } {
-  if (encodedRefresh.length <= REFRESH_TOKEN_IV_LENGTH) {
-    throw new Error("Encrypted refresh token payload is invalid")
-  }
-
-  return {
-    iv: encodedRefresh.subarray(0, REFRESH_TOKEN_IV_LENGTH),
-    encrypted: encodedRefresh.subarray(REFRESH_TOKEN_IV_LENGTH)
-  }
 }
 
 function isExpiringSoon(expiresAt: Date | null): boolean {
@@ -49,7 +43,7 @@ class GoogleAuthManager {
   private readonly refreshLocks = new Map<string, Promise<AccessTokenResult>>()
 
   async getValidAccessToken(connection: GoogleConnection, api: Api): Promise<AccessTokenResult> {
-    if (!connection.isActive) {
+    if (connection.status !== "ACTIVE") {
       return {
         accessToken: "",
         refreshed: false,
@@ -57,13 +51,14 @@ class GoogleAuthManager {
       }
     }
 
-    const shouldRefresh = Boolean(connection.encryptedRefresh) && isExpiringSoon(connection.tokenExpiresAt)
+    const hasRefresh = Boolean(connection.encryptedRefreshToken && connection.refreshTokenIv)
+    const shouldRefresh = hasRefresh && isExpiringSoon(connection.accessTokenExpiresAt)
 
     if (!shouldRefresh) {
       return {
         accessToken: encryptionService.decrypt(
-          Buffer.from(connection.encryptedToken),
-          Buffer.from(connection.tokenIv)
+          Buffer.from(connection.encryptedAccessToken),
+          Buffer.from(connection.accessTokenIv)
         ),
         refreshed: false,
         connectionIsUsable: true
@@ -77,8 +72,8 @@ class GoogleAuthManager {
 
     return {
       accessToken: encryptionService.decrypt(
-        Buffer.from(connection.encryptedToken),
-        Buffer.from(connection.tokenIv)
+        Buffer.from(connection.encryptedAccessToken),
+        Buffer.from(connection.accessTokenIv)
       ),
       refreshed: false,
       connectionIsUsable: true
@@ -86,7 +81,7 @@ class GoogleAuthManager {
   }
 
   async refreshAndGetAccessToken(connection: GoogleConnection, api: Api): Promise<AccessTokenResult> {
-    if (!connection.encryptedRefresh) {
+    if (!connection.encryptedRefreshToken || !connection.refreshTokenIv) {
       return {
         accessToken: "",
         refreshed: false,
@@ -106,12 +101,13 @@ class GoogleAuthManager {
     const pending = this.performRefresh(connection, api).finally(() => {
       this.refreshLocks.delete(connection.id)
     })
+
     this.refreshLocks.set(connection.id, pending)
     return pending
   }
 
   private async performRefresh(connection: GoogleConnection, api: Api): Promise<AccessTokenResult> {
-    if (!connection.encryptedRefresh) {
+    if (!connection.encryptedRefreshToken || !connection.refreshTokenIv) {
       return {
         accessToken: "",
         refreshed: false,
@@ -119,35 +115,49 @@ class GoogleAuthManager {
       }
     }
 
-    const refreshPayload = decodeEncryptedRefreshToken(Buffer.from(connection.encryptedRefresh))
-    const decryptedRefreshToken = encryptionService.decrypt(refreshPayload.encrypted, refreshPayload.iv)
+    const decryptedRefreshToken = encryptionService.decrypt(
+      Buffer.from(connection.encryptedRefreshToken),
+      Buffer.from(connection.refreshTokenIv)
+    )
 
     try {
       const tokenResponse = await refreshAccessToken(api, decryptedRefreshToken)
-      const encryptedToken = encryptionService.encrypt(tokenResponse.access_token)
+      const encryptedAccess = encryptionService.encrypt(tokenResponse.access_token)
 
       const updateData: Parameters<typeof prisma.userApiConnection.update>[0]["data"] = {
-        encryptedToken: Uint8Array.from(encryptedToken.encrypted),
-        tokenIv: Uint8Array.from(encryptedToken.iv),
-        tokenExpiresAt: tokenResponse.expires_in
+        encryptedAccessToken: Uint8Array.from(encryptedAccess.encrypted),
+        accessTokenIv: Uint8Array.from(encryptedAccess.iv),
+        accessTokenExpiresAt: tokenResponse.expires_in
           ? new Date(Date.now() + tokenResponse.expires_in * 1000)
-          : null
+          : null,
+        status: "ACTIVE",
+        revokedAt: null,
+        lastRefreshedAt: new Date(),
+        refreshFailCount: 0,
+        lastRefreshError: null
       }
 
       if (tokenResponse.refresh_token) {
         const encryptedRefresh = encryptionService.encrypt(tokenResponse.refresh_token)
-        updateData.encryptedRefresh = Uint8Array.from(
-          Buffer.concat([encryptedRefresh.iv, encryptedRefresh.encrypted])
-        )
+        updateData.encryptedRefreshToken = Uint8Array.from(encryptedRefresh.encrypted)
+        updateData.refreshTokenIv = Uint8Array.from(encryptedRefresh.iv)
       }
 
       if (tokenResponse.scope) {
-        updateData.scopes = tokenResponse.scope.split(" ").filter((scope) => scope.length > 0)
+        updateData.scopes = tokenResponse.scope.split(" ").filter(Boolean)
       }
 
       await prisma.userApiConnection.update({
         where: { id: connection.id },
         data: updateData
+      })
+
+      await prisma.userApiConnectionEvent.create({
+        data: {
+          userApiConnectionId: connection.id,
+          eventType: "REFRESH_SUCCEEDED",
+          message: "OAuth refresh succeeded"
+        }
       })
 
       return {
@@ -160,8 +170,44 @@ class GoogleAuthManager {
         await prisma.userApiConnection.update({
           where: { id: connection.id },
           data: {
-            isActive: false,
-            revokedAt: new Date()
+            status: "NEEDS_REAUTH",
+            revokedAt: new Date(),
+            lastRefreshError: "invalid_grant",
+            refreshFailCount: {
+              increment: 1
+            }
+          }
+        })
+
+        await prisma.userApiConnectionEvent.create({
+          data: {
+            userApiConnectionId: connection.id,
+            eventType: "REFRESH_FAILED",
+            message: "OAuth refresh failed with invalid_grant",
+            metadata: {
+              error: "invalid_grant"
+            }
+          }
+        })
+      } else {
+        await prisma.userApiConnection.update({
+          where: { id: connection.id },
+          data: {
+            refreshFailCount: {
+              increment: 1
+            },
+            lastRefreshError: error instanceof Error ? error.message : "refresh_failed"
+          }
+        })
+
+        await prisma.userApiConnectionEvent.create({
+          data: {
+            userApiConnectionId: connection.id,
+            eventType: "REFRESH_FAILED",
+            message: "OAuth refresh failed",
+            metadata: {
+              error: error instanceof Error ? error.message : "refresh_failed"
+            }
           }
         })
       }

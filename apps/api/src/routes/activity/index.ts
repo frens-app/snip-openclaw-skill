@@ -21,6 +21,7 @@ const activityRoutes: FastifyPluginAsync = async (app) => {
           | "USER_DECLINED"
           | "NO_PERMISSION"
           | "BLOCKED"
+          | "RATE_LIMITED"
           | "EXPIRED"
           | "UPSTREAM_ERROR"
           | "TIMEOUT"
@@ -68,7 +69,11 @@ const activityRoutes: FastifyPluginAsync = async (app) => {
       })
 
       return {
-        data: requests,
+        data: requests.map((item) => ({
+          ...item,
+          method: item.httpMethod ?? "ACTION",
+          httpMethod: item.httpMethod
+        })),
         nextCursor: requests.length === limit ? requests.at(-1)?.id ?? null : null
       }
     }
@@ -98,7 +103,11 @@ const activityRoutes: FastifyPluginAsync = async (app) => {
         return reply.status(404).send({ message: "Activity item not found" })
       }
 
-      return item
+      return {
+        ...item,
+        method: item.httpMethod ?? "ACTION",
+        httpMethod: item.httpMethod
+      }
     }
   )
 }

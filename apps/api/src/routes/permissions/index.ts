@@ -17,7 +17,7 @@ const permissionRoutes: FastifyPluginAsync = async (app) => {
           endpoints: {
             orderBy: [
               {
-                method: "asc"
+                httpMethod: "asc"
               },
               {
                 slug: "asc"
@@ -35,7 +35,6 @@ const permissionRoutes: FastifyPluginAsync = async (app) => {
         slug: api.slug,
         name: api.name,
         baseUrl: api.baseUrl,
-        authType: api.authType,
         iconUrl: api.iconUrl,
         oauthScopes:
           api.oauthConfig &&
@@ -46,7 +45,11 @@ const permissionRoutes: FastifyPluginAsync = async (app) => {
                 (value): value is string => typeof value === "string"
               ) as string[])
             : [],
-        endpoints: api.endpoints
+        endpoints: api.endpoints.map((endpoint) => ({
+          ...endpoint,
+          method: endpoint.httpMethod ?? "ACTION",
+          dangerLevel: endpoint.operationType
+        }))
       }))
     }
   )

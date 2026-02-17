@@ -1,1 +1,1 @@
-export const APPROVAL_MODES = ["AUTO", "NOTIFY", "BLOCK"] as const
+export const APPROVAL_MODES = ["AUTO", "MANUAL", "BLOCK"] as const

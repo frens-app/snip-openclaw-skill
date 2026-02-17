@@ -5,6 +5,18 @@ struct EmptyBody: Encodable {}
 @MainActor
 protocol TokenProviding: AnyObject {
   var authToken: String? { get }
+  func accessTokenForRequest() async throws -> String?
+  func forceRefreshAccessToken() async throws -> String?
+}
+
+extension TokenProviding {
+  func accessTokenForRequest() async throws -> String? {
+    authToken
+  }
+
+  func forceRefreshAccessToken() async throws -> String? {
+    authToken
+  }
 }
 
 @MainActor
@@ -30,17 +42,53 @@ final class APIClient {
     guard let url = URL(string: path, relativeTo: baseURL)?.absoluteURL else {
       throw APIError(message: "Invalid request path: \(path)", code: nil)
     }
+
+    let encodedBody = try body.map { try encoder.encode($0) }
+    let initialAuthToken: String?
+    if let token {
+      initialAuthToken = token
+    } else {
+      initialAuthToken = try await tokenProvider?.accessTokenForRequest()
+    }
+    let firstAttempt = try await performRequest(
+      url: url,
+      method: method,
+      bodyData: encodedBody,
+      authToken: initialAuthToken
+    )
+
+    if firstAttempt.response.statusCode == 401, token == nil, let tokenProvider {
+      let refreshedAuthToken = try await tokenProvider.forceRefreshAccessToken()
+      if let refreshedAuthToken, refreshedAuthToken != initialAuthToken {
+        let retryAttempt = try await performRequest(
+          url: url,
+          method: method,
+          bodyData: encodedBody,
+          authToken: refreshedAuthToken
+        )
+        return try decodeResponse(data: retryAttempt.data, response: retryAttempt.response)
+      }
+    }
+
+    return try decodeResponse(data: firstAttempt.data, response: firstAttempt.response)
+  }
+
+  private func performRequest(
+    url: URL,
+    method: String,
+    bodyData: Data?,
+    authToken: String?
+  ) async throws -> (data: Data, response: HTTPURLResponse) {
     var request = URLRequest(url: url)
     request.httpMethod = method
 
-    let authToken = token ?? tokenProvider?.authToken
     if let authToken {
       request.setValue("Bearer \(authToken)", forHTTPHeaderField: "Authorization")
     }
 
-    if let body {
+    if let bodyData {
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-      request.httpBody = try encoder.encode(body)
+      request.httpBody = bodyData
     }
 
     let (data, response) = try await session.data(for: request)
@@ -48,11 +96,18 @@ final class APIClient {
       throw URLError(.badServerResponse)
     }
 
-    if !(200 ... 299).contains(httpResponse.statusCode) {
+    return (data, httpResponse)
+  }
+
+  private func decodeResponse<T: Decodable>(
+    data: Data,
+    response: HTTPURLResponse
+  ) throws -> T {
+    if !(200 ... 299).contains(response.statusCode) {
       if let error = try? decoder.decode(APIError.self, from: data) {
         throw error
       }
-      throw APIError(message: "Request failed with status \(httpResponse.statusCode)", code: nil)
+      throw APIError(message: "Request failed with status \(response.statusCode)", code: "http_\(response.statusCode)")
     }
 
     if T.self == EmptyResponse.self {

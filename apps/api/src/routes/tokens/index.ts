@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from "fastify"
-import { prisma } from "@snip/db"
+import { AgentPlatform, prisma } from "@snip/db"
 import { generateAgentToken } from "../../lib/tokenGen.js"
 
 function toDateOrNull(value?: string | null): Date | null {
@@ -10,15 +10,40 @@ function toDateOrNull(value?: string | null): Date | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed
 }
 
+function parseAgentPlatform(input?: string | null): AgentPlatform {
+  const normalized = input?.trim().toUpperCase()
+  if (normalized === "CLAUDE") {
+    return "CLAUDE"
+  }
+  if (normalized === "CHATGPT") {
+    return "CHATGPT"
+  }
+  return "OTHER"
+}
+
+function parseMaxRequestsPerHour(input?: number | null): number | null {
+  if (input === undefined || input === null) {
+    return null
+  }
+  if (!Number.isFinite(input)) {
+    return null
+  }
+  const value = Math.floor(input)
+  if (value < 1 || value > 100000) {
+    return null
+  }
+  return value
+}
+
 function findInvalidApprovalMode(
-  permissions: { endpointId: string; approvalMode: "AUTO" | "NOTIFY" | "BLOCK" }[],
-  endpoints: { id: string; slug: string; validApprovalModes: ("AUTO" | "NOTIFY" | "BLOCK")[] }[]
+  permissions: { endpointId: string; approvalMode: "AUTO" | "MANUAL" | "BLOCK" }[],
+  endpoints: { id: string; slug: string; validApprovalModes: ("AUTO" | "MANUAL" | "BLOCK")[] }[]
 ):
   | {
       endpointId: string
       endpointSlug: string
-      approvalMode: "AUTO" | "NOTIFY" | "BLOCK"
-      validApprovalModes: ("AUTO" | "NOTIFY" | "BLOCK")[]
+      approvalMode: "AUTO" | "MANUAL" | "BLOCK"
+      validApprovalModes: ("AUTO" | "MANUAL" | "BLOCK")[]
     }
   | null {
   const endpointMap = new Map(endpoints.map((endpoint) => [endpoint.id, endpoint]))
@@ -56,10 +81,11 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
       const body = request.body as {
         label?: string
         platform?: string | null
+        maxRequestsPerHour?: number | null
         expiresAt?: string | null
         permissions?: {
           endpointId: string
-          approvalMode: "AUTO" | "NOTIFY" | "BLOCK"
+          approvalMode: "AUTO" | "MANUAL" | "BLOCK"
           expiresAt?: string | null
         }[]
       }
@@ -67,6 +93,11 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
       const label = body?.label?.trim()
       if (!label) {
         return reply.status(400).send({ message: "label is required" })
+      }
+
+      const parsedMaxRequestsPerHour = parseMaxRequestsPerHour(body.maxRequestsPerHour)
+      if (body.maxRequestsPerHour !== undefined && parsedMaxRequestsPerHour === null) {
+        return reply.status(400).send({ message: "maxRequestsPerHour must be an integer between 1 and 100000" })
       }
 
       const permissions = body.permissions ?? []
@@ -110,7 +141,8 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
           userId: request.authUser.userId,
           token: opaqueToken,
           label,
-          platform: body.platform ?? null,
+          platform: parseAgentPlatform(body.platform),
+          ...(parsedMaxRequestsPerHour !== null ? { maxRequestsPerHour: parsedMaxRequestsPerHour } : {}),
           expiresAt: toDateOrNull(body.expiresAt),
           permissions: {
             create: permissions.map((permission) => ({
@@ -138,6 +170,7 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
         token: created.token,
         label: created.label,
         platform: created.platform,
+        maxRequestsPerHour: created.maxRequestsPerHour,
         expiresAt: created.expiresAt,
         lastUsedAt: created.lastUsedAt,
         isRevoked: created.isRevoked,
@@ -147,7 +180,8 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
           endpointId: permission.endpointId,
           endpointSlug: permission.endpoint.slug,
           apiSlug: permission.endpoint.api.slug,
-          method: permission.endpoint.method,
+          httpMethod: permission.endpoint.httpMethod,
+          method: permission.endpoint.httpMethod ?? "ACTION",
           approvalMode: permission.approvalMode,
           expiresAt: permission.expiresAt
         }))
@@ -194,6 +228,7 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
         id: token.id,
         label: token.label,
         platform: token.platform,
+        maxRequestsPerHour: token.maxRequestsPerHour,
         expiresAt: token.expiresAt,
         lastUsedAt: token.lastUsedAt,
         isRevoked: token.isRevoked,
@@ -203,7 +238,8 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
           id: permission.id,
           endpointSlug: permission.endpoint.slug,
           apiSlug: permission.endpoint.api.slug,
-          method: permission.endpoint.method,
+          httpMethod: permission.endpoint.httpMethod,
+          method: permission.endpoint.httpMethod ?? "ACTION",
           approvalMode: permission.approvalMode,
           expiresAt: permission.expiresAt
         }))
@@ -252,6 +288,7 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
         token: token.token,
         label: token.label,
         platform: token.platform,
+        maxRequestsPerHour: token.maxRequestsPerHour,
         expiresAt: token.expiresAt,
         lastUsedAt: token.lastUsedAt,
         isRevoked: token.isRevoked,
@@ -263,11 +300,16 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
           endpointDescription: permission.endpoint.description,
           apiSlug: permission.endpoint.api.slug,
           apiName: permission.endpoint.api.name,
-          method: permission.endpoint.method,
+          httpMethod: permission.endpoint.httpMethod,
+          method: permission.endpoint.httpMethod ?? "ACTION",
           approvalMode: permission.approvalMode,
           expiresAt: permission.expiresAt
         })),
-        recentRequests: token.requests
+        recentRequests: token.requests.map((request) => ({
+          ...request,
+          method: request.httpMethod ?? "ACTION",
+          httpMethod: request.httpMethod
+        }))
       }
     }
   )
@@ -309,7 +351,11 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const { id } = request.params as { id: string }
-      const body = request.body as { label?: string | null }
+      const body = request.body as {
+        label?: string | null
+        platform?: string | null
+        maxRequestsPerHour?: number | null
+      }
 
       const token = await prisma.agentToken.findUnique({
         where: { id }
@@ -319,20 +365,46 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
         return reply.status(404).send({ message: "Token not found" })
       }
 
-      const label = body.label?.trim()
-      if (!label) {
-        return reply.status(400).send({ message: "label is required" })
+      const updateData: {
+        label?: string
+        platform?: AgentPlatform
+        maxRequestsPerHour?: number
+      } = {}
+
+      if (body.label !== undefined) {
+        const label = body.label?.trim()
+        if (!label) {
+          return reply.status(400).send({ message: "label is required when provided" })
+        }
+        updateData.label = label
+      }
+
+      if (body.platform !== undefined) {
+        updateData.platform = parseAgentPlatform(body.platform)
+      }
+
+      if (body.maxRequestsPerHour !== undefined) {
+        const parsedMaxRequestsPerHour = parseMaxRequestsPerHour(body.maxRequestsPerHour)
+        if (parsedMaxRequestsPerHour === null) {
+          return reply.status(400).send({ message: "maxRequestsPerHour must be an integer between 1 and 100000" })
+        }
+        updateData.maxRequestsPerHour = parsedMaxRequestsPerHour
+      }
+
+      if (!Object.keys(updateData).length) {
+        return reply.status(400).send({ message: "No updates provided" })
       }
 
       const updated = await prisma.agentToken.update({
         where: { id },
-        data: { label }
+        data: updateData
       })
 
       return {
         id: updated.id,
         label: updated.label,
         platform: updated.platform,
+        maxRequestsPerHour: updated.maxRequestsPerHour,
         expiresAt: updated.expiresAt,
         lastUsedAt: updated.lastUsedAt,
         isRevoked: updated.isRevoked,
@@ -355,7 +427,7 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
       const body = request.body as {
         permissions?: {
           endpointId: string
-          approvalMode: "AUTO" | "NOTIFY" | "BLOCK"
+          approvalMode: "AUTO" | "MANUAL" | "BLOCK"
           expiresAt?: string | null
         }[]
       }
@@ -443,7 +515,8 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
             endpointId: permission.endpointId,
             endpointSlug: permission.endpoint.slug,
             apiSlug: permission.endpoint.api.slug,
-            method: permission.endpoint.method,
+            httpMethod: permission.endpoint.httpMethod,
+            method: permission.endpoint.httpMethod ?? "ACTION",
             approvalMode: permission.approvalMode,
             expiresAt: permission.expiresAt
           })) ?? []

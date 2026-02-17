@@ -4,7 +4,7 @@ import corsPlugin from "./plugins/cors.js"
 import errorHandlerPlugin from "./plugins/errorHandler.js"
 import authPlugin from "./plugins/auth.js"
 import authRoutes from "./routes/auth/index.js"
-import deviceRoutes from "./routes/devices/index.js"
+import userDeviceRoutes from "./routes/user-devices/index.js"
 import connectionRoutes from "./routes/connections/index.js"
 import tokenRoutes from "./routes/tokens/index.js"
 import permissionRoutes from "./routes/permissions/index.js"
@@ -27,7 +27,7 @@ export function buildServer() {
   app.get("/health", async () => ({ ok: true, service: "snip-api" }))
 
   app.register(authRoutes, { prefix: "/auth" })
-  app.register(deviceRoutes, { prefix: "/devices" })
+  app.register(userDeviceRoutes, { prefix: "/user-devices" })
   app.register(connectionRoutes, { prefix: "/connections" })
   app.register(tokenRoutes, { prefix: "/tokens" })
   app.register(permissionRoutes, { prefix: "/permissions" })

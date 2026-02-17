@@ -9,7 +9,8 @@ export interface TokenPermissionSummary {
     endpointId: string;
     endpointSlug: string;
     apiSlug: string;
-    method: string;
+    httpMethod: string | null;
+    method?: string | null;
     approvalMode: ApprovalMode;
     expiresAt: string | null;
 }

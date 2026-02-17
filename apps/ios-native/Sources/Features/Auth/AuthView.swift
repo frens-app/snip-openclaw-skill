@@ -32,13 +32,14 @@ struct AuthView: View {
 
   private func signIn(_ provider: AuthProvider) async {
     isLoading = true
+    errorMessage = nil
     defer { isLoading = false }
 
     let authService = AuthService(
       apiClient: APIClient(tokenProvider: sessionStore),
       sessionStore: sessionStore,
       googleProvider: GoogleSignInProvider(),
-      appleProvider: UnsupportedAppleProvider()
+      appleProvider: AppleSignInProvider()
     )
 
     do {

@@ -95,7 +95,7 @@ curl -X POST "https://api.gateway.app/proxy" \
 
 ## Timeout and approval behavior
 
-When a permission is configured as `NOTIFY`, Snip sends push notifications to the user and waits for approval.
+When a permission is configured as `MANUAL`, Snip sends push notifications to the user and waits for approval.
 
 - Proxy request can stay open for up to **90 seconds**.
 - If approved: request is forwarded upstream.
@@ -110,6 +110,7 @@ Agents should handle this as a normal long-polling response pattern.
 - `USER_DECLINED`: User denied the approval request.
 - `NO_PERMISSION`: Agent token has no matching endpoint permission.
 - `BLOCKED`: Permission exists but mode is `BLOCK`.
+- `RATE_LIMITED`: Token exceeded `maxRequestsPerHour`.
 - `EXPIRED`: Token or endpoint permission expired/revoked.
 - `UPSTREAM_ERROR`: Upstream call failed or token decryption failed.
 - `TIMEOUT`: User did not approve within 90 seconds or upstream timed out.

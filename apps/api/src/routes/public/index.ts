@@ -7,7 +7,7 @@ const publicRoutes: FastifyPluginAsync = async (app) => {
     const apis = await prisma.api.findMany({
       include: {
         endpoints: {
-          orderBy: [{ method: "asc" }, { slug: "asc" }]
+          orderBy: [{ httpMethod: "asc" }, { slug: "asc" }]
         }
       },
       orderBy: {
@@ -36,7 +36,7 @@ const publicRoutes: FastifyPluginAsync = async (app) => {
           path: "/proxy",
           request: {
             endpoint: "string (required) e.g. /calendar/v3/calendars/primary/events",
-            method: "GET|POST|PUT|DELETE (optional, default GET)",
+            method: "GET|POST|PUT|PATCH|DELETE (optional, and can be omitted for non-HTTP local actions)",
             body: "object (optional)",
             query: "object (optional)",
             threadId: "string (optional)",
@@ -47,7 +47,7 @@ const publicRoutes: FastifyPluginAsync = async (app) => {
             requestBody: "object|null",
             responseBody: "object|null",
             result:
-              "SUCCESS|USER_DECLINED|NO_PERMISSION|BLOCKED|EXPIRED|UPSTREAM_ERROR|TIMEOUT",
+              "SUCCESS|USER_DECLINED|NO_PERMISSION|BLOCKED|RATE_LIMITED|EXPIRED|UPSTREAM_ERROR|TIMEOUT",
             resultReason: "string",
             userContext: "string|null"
           }
@@ -60,7 +60,7 @@ const publicRoutes: FastifyPluginAsync = async (app) => {
       },
       behaviors: {
         approvals: {
-          notifyModeTimeoutSeconds: 90,
+          manualModeTimeoutSeconds: 90,
           notes: [
             "Requests can block for up to 90 seconds while waiting for user approval.",
             "If the user does not respond in time, result is TIMEOUT."
@@ -71,6 +71,7 @@ const publicRoutes: FastifyPluginAsync = async (app) => {
           "USER_DECLINED",
           "NO_PERMISSION",
           "BLOCKED",
+          "RATE_LIMITED",
           "EXPIRED",
           "UPSTREAM_ERROR",
           "TIMEOUT"
@@ -80,13 +81,14 @@ const publicRoutes: FastifyPluginAsync = async (app) => {
         apiName: api.name,
         apiSlug: api.slug,
         baseUrl: api.baseUrl,
-        authType: api.authType,
         iconUrl: api.iconUrl,
         endpoints: api.endpoints.map((endpoint) => ({
           endpointSlug: endpoint.slug,
-          method: endpoint.method,
+          httpMethod: endpoint.httpMethod,
+          method: endpoint.httpMethod ?? "ACTION",
           pathPattern: endpoint.pathPattern,
-          dangerLevel: endpoint.dangerLevel,
+          operationType: endpoint.operationType,
+          dangerLevel: endpoint.operationType,
           defaultApprovalMode: endpoint.defaultApprovalMode,
           validApprovalModes: endpoint.validApprovalModes,
           description: endpoint.description

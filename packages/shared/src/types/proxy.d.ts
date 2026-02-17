@@ -1,13 +1,13 @@
-import type { ApprovalMode } from "./api";
+import type { ApprovalMode } from "./api.js";
 export interface ProxyRequest {
     endpoint: string;
-    method?: "GET" | "POST" | "PUT" | "DELETE";
+    method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
     body?: Record<string, unknown>;
-    query?: Record<string, string>;
+    query?: Record<string, string | number | boolean>;
     threadId?: string;
     threadType?: "conversation" | "agent" | string;
 }
-export type ProxyResult = "SUCCESS" | "USER_DECLINED" | "NO_PERMISSION" | "BLOCKED" | "EXPIRED" | "UPSTREAM_ERROR" | "TIMEOUT";
+export type ProxyResult = "SUCCESS" | "USER_DECLINED" | "NO_PERMISSION" | "BLOCKED" | "RATE_LIMITED" | "EXPIRED" | "UPSTREAM_ERROR" | "TIMEOUT";
 export interface ProxyResponse {
     requestUrl: string;
     requestBody?: Record<string, unknown>;
@@ -18,14 +18,15 @@ export interface ProxyResponse {
 }
 export interface AgentPermissionsResponse {
     agentLabel: string;
-    platform: string | null;
+    platform: string;
     tokenExpiresAt: string | null;
     permissions: {
         apiName: string;
         apiSlug: string;
         endpointSlug: string;
         endpointDescription: string | null;
-        method: string;
+        httpMethod: string | null;
+        method?: string | null;
         approvalMode: ApprovalMode;
         permissionExpiresAt: string | null;
     }[];
