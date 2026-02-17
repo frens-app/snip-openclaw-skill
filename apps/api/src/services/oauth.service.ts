@@ -13,6 +13,7 @@ interface TokenResponse {
   expires_in?: number
   scope?: string
   token_type?: string
+  id_token?: string
 }
 
 export class OAuthTokenExchangeError extends Error {
@@ -24,6 +25,36 @@ export class OAuthTokenExchangeError extends Error {
     super(message)
     this.name = "OAuthTokenExchangeError"
   }
+}
+
+function parseJwtPayload(token: string): Record<string, unknown> | null {
+  try {
+    const [, payload] = token.split(".")
+    if (!payload) {
+      return null
+    }
+    const decoded = Buffer.from(payload, "base64url").toString("utf8")
+    return JSON.parse(decoded) as Record<string, unknown>
+  } catch {
+    return null
+  }
+}
+
+function pickGoogleExternalAccountRef(value: {
+  email?: unknown
+  sub?: unknown
+  user_id?: unknown
+}): string | null {
+  if (typeof value.email === "string" && value.email.trim()) {
+    return value.email.trim().toLowerCase()
+  }
+  if (typeof value.sub === "string" && value.sub.trim()) {
+    return value.sub.trim()
+  }
+  if (typeof value.user_id === "string" && value.user_id.trim()) {
+    return value.user_id.trim()
+  }
+  return null
 }
 
 function getProviderConfig(api: Api): OAuthConfig {
@@ -63,7 +94,8 @@ export function buildAuthorizationUrl(api: Api, state: string): string {
 
   if (api.slug.startsWith("google")) {
     url.searchParams.set("access_type", "offline")
-    url.searchParams.set("prompt", "consent")
+    // Keep previously granted permissions and avoid forcing consent every connect.
+    url.searchParams.set("include_granted_scopes", "true")
   }
 
   return url.toString()
@@ -96,6 +128,78 @@ export async function exchangeCodeForTokens(api: Api, code: string): Promise<Tok
   }
 
   return (await response.json()) as TokenResponse
+}
+
+export function extractGoogleExternalAccountRefFromIdToken(idToken?: string): string | null {
+  if (!idToken) {
+    return null
+  }
+  const payload = parseJwtPayload(idToken)
+  if (!payload) {
+    return null
+  }
+  return pickGoogleExternalAccountRef(payload)
+}
+
+export async function fetchGoogleExternalAccountRefFromAccessToken(
+  accessToken: string
+): Promise<string | null> {
+  try {
+    const userInfoResponse = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${accessToken}`
+      }
+    })
+    if (userInfoResponse.ok) {
+      const userInfo = (await userInfoResponse.json()) as {
+        sub?: unknown
+        email?: unknown
+      }
+      const ref = pickGoogleExternalAccountRef(userInfo)
+      if (ref) {
+        return ref
+      }
+    }
+  } catch {
+    // Best effort only.
+  }
+
+  try {
+    const tokenInfoV3Response = await fetch(
+      `https://www.googleapis.com/oauth2/v3/tokeninfo?access_token=${encodeURIComponent(accessToken)}`
+    )
+    if (tokenInfoV3Response.ok) {
+      const tokenInfo = (await tokenInfoV3Response.json()) as {
+        sub?: unknown
+        email?: unknown
+        user_id?: unknown
+      }
+      const ref = pickGoogleExternalAccountRef(tokenInfo)
+      if (ref) {
+        return ref
+      }
+    }
+  } catch {
+    // Best effort only.
+  }
+
+  try {
+    const tokenInfoV1Response = await fetch(
+      `https://www.googleapis.com/oauth2/v1/tokeninfo?access_token=${encodeURIComponent(accessToken)}`
+    )
+    if (!tokenInfoV1Response.ok) {
+      return null
+    }
+
+    const tokenInfo = (await tokenInfoV1Response.json()) as {
+      user_id?: unknown
+      email?: unknown
+    }
+    return pickGoogleExternalAccountRef(tokenInfo)
+  } catch {
+    return null
+  }
 }
 
 export async function refreshAccessToken(api: Api, refreshToken: string): Promise<TokenResponse> {

@@ -108,12 +108,17 @@ struct ConnectionDTO: Codable, Identifiable {
   let apiName: String
   let apiIconUrl: String?
   let scopes: [String]
-  let isActive: Bool
+  let status: String
   let revokedAt: Date?
+  let disabledAt: Date?
   let userContext: String?
   let createdAt: Date
   let updatedAt: Date
   let accessTokenExpiresAt: Date?
+
+  var isActive: Bool {
+    status == "ACTIVE" && revokedAt == nil && disabledAt == nil
+  }
 }
 
 struct ApiDTO: Codable, Identifiable {

@@ -1,7 +1,13 @@
 import type { FastifyPluginAsync } from "fastify"
 import { prisma } from "@snip/db"
 import { encryptionService } from "../../services/encryption.service.js"
-import { buildAuthorizationUrl, exchangeCodeForTokens } from "../../services/oauth.service.js"
+import {
+  buildAuthorizationUrl,
+  exchangeCodeForTokens,
+  extractGoogleExternalAccountRefFromIdToken,
+  fetchGoogleExternalAccountRefFromAccessToken,
+  OAuthTokenExchangeError
+} from "../../services/oauth.service.js"
 
 function asPrismaBytes(value: Buffer): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(value)
@@ -254,88 +260,142 @@ const connectionRoutes: FastifyPluginAsync = async (app) => {
       return reply.status(404).send({ message: "API not found" })
     }
 
-    const tokenResponse = await exchangeCodeForTokens(api, query.code)
-
-    const encryptedAccess = encryptionService.encrypt(tokenResponse.access_token)
-    const encryptedRefresh = tokenResponse.refresh_token
-      ? encryptionService.encrypt(tokenResponse.refresh_token)
-      : null
-
-    const oauthConfig = api.oauthConfig as { scopes?: string[] } | null
-    const scopes = tokenResponse.scope?.split(" ").filter(Boolean) ?? oauthConfig?.scopes ?? []
-    const accessTokenExpiresAt = tokenResponse.expires_in
-      ? new Date(Date.now() + tokenResponse.expires_in * 1000)
-      : null
-
-    const connection = await prisma.userApiConnection.upsert({
+    const existingConnection = await prisma.userApiConnection.findUnique({
       where: {
         userId_apiId: {
           userId: statePayload.userId,
           apiId: api.id
         }
-      },
-      update: {
-        encryptedAccessToken: asPrismaBytes(encryptedAccess.encrypted),
-        accessTokenIv: asPrismaBytes(encryptedAccess.iv),
-        accessTokenExpiresAt,
-        encryptedRefreshToken: encryptedRefresh ? asPrismaBytes(encryptedRefresh.encrypted) : null,
-        refreshTokenIv: encryptedRefresh ? asPrismaBytes(encryptedRefresh.iv) : null,
-        refreshTokenExpiresAt: null,
-        scopes,
-        status: "ACTIVE",
-        revokedAt: null,
-        lastRefreshedAt: new Date(),
-        refreshFailCount: 0,
-        lastRefreshError: null,
-        disabledAt: null,
-        disabledReason: null,
-        disabledReasonCode: null,
-        credentialVersion: {
-          increment: 1
-        }
-      },
-      create: {
-        userId: statePayload.userId,
-        apiId: api.id,
-        encryptedAccessToken: asPrismaBytes(encryptedAccess.encrypted),
-        accessTokenIv: asPrismaBytes(encryptedAccess.iv),
-        accessTokenExpiresAt,
-        encryptedRefreshToken: encryptedRefresh ? asPrismaBytes(encryptedRefresh.encrypted) : null,
-        refreshTokenIv: encryptedRefresh ? asPrismaBytes(encryptedRefresh.iv) : null,
-        refreshTokenExpiresAt: null,
-        scopes,
-        status: "ACTIVE",
-        revokedAt: null,
-        lastRefreshedAt: new Date(),
-        refreshFailCount: 0,
-        lastRefreshError: null
       }
     })
 
-    await prisma.userApiConnectionEvent.create({
-      data: {
-        userApiConnectionId: connection.id,
-        eventType: "CONNECTED",
-        message: "OAuth connection established",
-        metadata: {
-          apiSlug: api.slug,
-          scopes
+    try {
+      const tokenResponse = await exchangeCodeForTokens(api, query.code)
+
+      const encryptedAccess = encryptionService.encrypt(tokenResponse.access_token)
+      const encryptedRefresh = tokenResponse.refresh_token
+        ? encryptionService.encrypt(tokenResponse.refresh_token)
+        : null
+      const refreshTokenToStore = encryptedRefresh
+        ? asPrismaBytes(encryptedRefresh.encrypted)
+        : (existingConnection?.encryptedRefreshToken ?? null)
+      const refreshTokenIvToStore = encryptedRefresh
+        ? asPrismaBytes(encryptedRefresh.iv)
+        : (existingConnection?.refreshTokenIv ?? null)
+
+      const oauthConfig = api.oauthConfig as { scopes?: string[] } | null
+      const scopes = tokenResponse.scope?.split(" ").filter(Boolean) ?? oauthConfig?.scopes ?? []
+      const accessTokenExpiresAt = tokenResponse.expires_in
+        ? new Date(Date.now() + tokenResponse.expires_in * 1000)
+        : null
+      let externalAccountRef = existingConnection?.externalAccountRef ?? null
+      if (api.slug.startsWith("google")) {
+        const fromIdToken = extractGoogleExternalAccountRefFromIdToken(tokenResponse.id_token)
+        if (fromIdToken) {
+          externalAccountRef = fromIdToken
+        } else {
+          const fromAccessToken = await fetchGoogleExternalAccountRefFromAccessToken(
+            tokenResponse.access_token
+          )
+          if (fromAccessToken) {
+            externalAccountRef = fromAccessToken
+          }
         }
       }
-    })
 
-    if (statePayload.returnTo) {
-      const redirectUrl = new URL(statePayload.returnTo)
-      redirectUrl.searchParams.set("ok", "true")
-      redirectUrl.searchParams.set("connectionId", connection.id)
-      redirectUrl.searchParams.set("apiSlug", api.slug)
-      return reply.redirect(redirectUrl.toString())
-    }
+      const connection = await prisma.userApiConnection.upsert({
+        where: {
+          userId_apiId: {
+            userId: statePayload.userId,
+            apiId: api.id
+          }
+        },
+        update: {
+          externalAccountRef,
+          encryptedAccessToken: asPrismaBytes(encryptedAccess.encrypted),
+          accessTokenIv: asPrismaBytes(encryptedAccess.iv),
+          accessTokenExpiresAt,
+          encryptedRefreshToken: refreshTokenToStore,
+          refreshTokenIv: refreshTokenIvToStore,
+          refreshTokenExpiresAt: null,
+          scopes,
+          status: "ACTIVE",
+          revokedAt: null,
+          lastRefreshedAt: new Date(),
+          refreshFailCount: 0,
+          lastRefreshError: null,
+          disabledAt: null,
+          disabledReason: null,
+          disabledReasonCode: null,
+          credentialVersion: {
+            increment: 1
+          }
+        },
+        create: {
+          userId: statePayload.userId,
+          apiId: api.id,
+          externalAccountRef,
+          encryptedAccessToken: asPrismaBytes(encryptedAccess.encrypted),
+          accessTokenIv: asPrismaBytes(encryptedAccess.iv),
+          accessTokenExpiresAt,
+          encryptedRefreshToken: refreshTokenToStore,
+          refreshTokenIv: refreshTokenIvToStore,
+          refreshTokenExpiresAt: null,
+          scopes,
+          status: "ACTIVE",
+          revokedAt: null,
+          lastRefreshedAt: new Date(),
+          refreshFailCount: 0,
+          lastRefreshError: null
+        }
+      })
 
-    return {
-      ok: true,
-      connectionId: connection.id,
-      apiSlug: api.slug
+      await prisma.userApiConnectionEvent.create({
+        data: {
+          userApiConnectionId: connection.id,
+          eventType: "CONNECTED",
+          message: "OAuth connection established",
+          metadata: {
+            apiSlug: api.slug,
+            scopes
+          }
+        }
+      })
+
+      if (statePayload.returnTo) {
+        const redirectUrl = new URL(statePayload.returnTo)
+        redirectUrl.searchParams.set("ok", "true")
+        redirectUrl.searchParams.set("connectionId", connection.id)
+        redirectUrl.searchParams.set("apiSlug", api.slug)
+        return reply.redirect(redirectUrl.toString())
+      }
+
+      return {
+        ok: true,
+        connectionId: connection.id,
+        apiSlug: api.slug
+      }
+    } catch (error) {
+      if (statePayload.returnTo) {
+        const redirectUrl = new URL(statePayload.returnTo)
+        redirectUrl.searchParams.set("ok", "false")
+        if (error instanceof OAuthTokenExchangeError) {
+          redirectUrl.searchParams.set("error", "Token exchange failed")
+        } else {
+          redirectUrl.searchParams.set("error", "OAuth callback failed")
+        }
+        return reply.redirect(redirectUrl.toString())
+      }
+
+      if (error instanceof OAuthTokenExchangeError) {
+        request.log.warn(
+          { apiSlug: api.slug, status: error.status, responseText: error.responseText },
+          "OAuth token exchange failed"
+        )
+        return reply.status(502).send({ message: "OAuth token exchange failed" })
+      }
+
+      throw error
     }
   })
 
