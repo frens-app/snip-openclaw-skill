@@ -1,6 +1,6 @@
 # Snip Agent Integration
 
-Snip is an API permission gateway for AI agents. Agents call Snip's `/proxy` endpoint using an opaque token (`snip_...`) instead of calling upstream APIs directly.
+Snip is an API permission gateway for AI agents. Agents submit requests to `/v1/proxy-requests` with an opaque token (`snip_...`) and poll the request ID for completion.
 
 ## Base URL
 
@@ -17,10 +17,10 @@ Authorization: Bearer snip_xxxxxxxxxxxxxxxxx
 
 ## 1) Discover permissions first
 
-`GET /proxy/permissions`
+`GET /v1/proxy-requests/permissions`
 
 ```bash
-curl -X GET "https://api.gateway.app/proxy/permissions" \
+curl -X GET "https://api.gateway.app/v1/proxy-requests/permissions" \
   -H "Authorization: Bearer snip_your_agent_token"
 ```
 
@@ -45,9 +45,9 @@ curl -X GET "https://api.gateway.app/proxy/permissions" \
 }
 ```
 
-## 2) Execute proxied requests
+## 2) Submit proxied request
 
-`POST /proxy`
+`POST /v1/proxy-requests`
 
 ### Request body
 
@@ -66,7 +66,7 @@ curl -X GET "https://api.gateway.app/proxy/permissions" \
 ### Example curl
 
 ```bash
-curl -X POST "https://api.gateway.app/proxy" \
+curl -X POST "https://api.gateway.app/v1/proxy-requests" \
   -H "Authorization: Bearer snip_your_agent_token" \
   -H "Content-Type: application/json" \
   -d '{
@@ -78,42 +78,71 @@ curl -X POST "https://api.gateway.app/proxy" \
   }'
 ```
 
-### Response body
+### Submit response
 
 ```json
 {
-  "requestUrl": "https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=5",
-  "requestBody": null,
-  "responseBody": {
-    "messages": []
-  },
-  "result": "SUCCESS",
-  "resultReason": "Request completed successfully",
-  "userContext": "I like to proofread emails before sending"
+  "requestId": "ab12cd34-...",
+  "status": "PENDING",
+  "pollTimeoutSeconds": 90,
+  "recommendedPollIntervalSeconds": 2
 }
 ```
 
-## Timeout and approval behavior
+## 3) Poll request result
 
-When a permission is configured as `MANUAL`, Snip sends push notifications to the user and waits for approval.
+`GET /v1/proxy-requests/{requestId}`
 
-- Proxy request can stay open for up to **90 seconds**.
-- If approved: request is forwarded upstream.
-- If denied: `result = "USER_DECLINED"`.
-- If no response in time: `result = "TIMEOUT"` with reason indicating 90-second timeout.
+```bash
+curl -X GET "https://api.gateway.app/v1/proxy-requests/ab12cd34-..." \
+  -H "Authorization: Bearer snip_your_agent_token"
+```
 
-Agents should handle this as a normal long-polling response pattern.
+### Pending response
 
-## Result codes
+```json
+{
+  "status": "PENDING",
+  "pollAgainAfterSeconds": 2
+}
+```
 
+### Terminal response
+
+```json
+{
+  "status": "SUCCESS",
+  "pollAgainAfterSeconds": 0,
+  "result": {
+    "requestUrl": "https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=5",
+    "responseBody": {
+      "messages": []
+    },
+    "resultReason": "Request completed successfully",
+    "userContext": "I like to proofread emails before sending"
+  }
+}
+```
+
+## Polling algorithm (recommended)
+
+1. Submit with `POST /v1/proxy-requests`.
+2. Poll `GET /v1/proxy-requests/{requestId}` until `status != PENDING`.
+3. Sleep `pollAgainAfterSeconds` between polls.
+4. Stop polling after `pollTimeoutSeconds` from submit.
+5. Treat returned terminal status as final result.
+
+## Result/status codes
+
+- `PENDING`: Request accepted and not yet complete.
 - `SUCCESS`: Upstream API call succeeded.
 - `USER_DECLINED`: User denied the approval request.
 - `NO_PERMISSION`: Agent token has no matching endpoint permission.
 - `BLOCKED`: Permission exists but mode is `BLOCK`.
 - `RATE_LIMITED`: Token exceeded `maxRequestsPerHour`.
 - `EXPIRED`: Token or endpoint permission expired/revoked.
-- `UPSTREAM_ERROR`: Upstream call failed or token decryption failed.
-- `TIMEOUT`: User did not approve within 90 seconds or upstream timed out.
+- `UPSTREAM_ERROR`: Upstream call failed or credentials became unusable.
+- `TIMEOUT`: Request did not complete within the timeout window.
 
 ## Supported initial endpoint registry
 

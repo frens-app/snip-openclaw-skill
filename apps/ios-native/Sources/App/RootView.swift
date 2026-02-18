@@ -20,6 +20,8 @@ struct RootView: View {
           ProfileView()
         case .connections:
           ConnectionsView()
+        case .connectionSettings(let connectionId):
+          ConnectionSettingsView(connectionId: connectionId)
         case .tokens:
           TokensView()
         case .tokenCreate:

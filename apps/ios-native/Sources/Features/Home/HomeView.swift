@@ -16,6 +16,7 @@ struct HomeView: View {
   @State private var showTokenCreate = false
   @State private var showAllTokens = false
   @State private var selectedTokenId: SelectedTokenRoute?
+  @State private var selectedConnectionId: SelectedConnectionRoute?
   @State private var tools: [ConnectedToolCardModel] = []
   @State private var isLoadingTools = false
   @State private var toolsError: String?
@@ -86,6 +87,9 @@ struct HomeView: View {
     }
     .navigationDestination(item: $selectedTokenId) { route in
       TokenSettingsView(tokenId: route.id)
+    }
+    .navigationDestination(item: $selectedConnectionId) { route in
+      ConnectionSettingsView(connectionId: route.id)
     }
   }
 
@@ -384,6 +388,7 @@ struct HomeView: View {
           AgentPermissionCardModel(
             id: token.id,
             agentName: token.label,
+            platform: token.platform,
             connectedAt: token.createdAt,
             lastUsedAt: token.lastUsedAt
           )
@@ -415,6 +420,7 @@ struct HomeView: View {
           let connection = activeConnections[api.id]
           return ConnectedToolCardModel(
             id: api.id,
+            connectionId: connection?.id,
             apiSlug: api.slug,
             name: api.name,
             iconUrl: api.iconUrl,
@@ -544,6 +550,8 @@ struct HomeView: View {
     switch selection {
     case .connect(let apiSlug):
       connectTool(apiSlug)
+    case .openConnection(let connectionId):
+      selectedConnectionId = SelectedConnectionRoute(id: connectionId)
     }
   }
 
@@ -595,12 +603,14 @@ struct HomeView: View {
 struct AgentPermissionCardModel: Identifiable, Hashable {
   let id: String
   let agentName: String
+  let platform: String?
   let connectedAt: Date
   let lastUsedAt: Date?
 }
 
 struct ConnectedToolCardModel: Identifiable, Hashable {
   let id: String
+  let connectionId: String?
   let apiSlug: String
   let name: String
   let iconUrl: String?
@@ -612,6 +622,10 @@ struct ConnectedToolCardModel: Identifiable, Hashable {
 }
 
 private struct SelectedTokenRoute: Identifiable, Hashable {
+  let id: String
+}
+
+private struct SelectedConnectionRoute: Identifiable, Hashable {
   let id: String
 }
 

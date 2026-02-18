@@ -4,7 +4,11 @@ export type LlmDocs = {
   description: string
   apiBaseUrl: string
   endpoints: {
-    proxy: {
+    proxySubmit: {
+      method: string
+      path: string
+    }
+    proxyResult: {
       method: string
       path: string
     }

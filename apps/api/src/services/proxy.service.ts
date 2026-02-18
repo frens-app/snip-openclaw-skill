@@ -3,19 +3,75 @@ import type {
   AgentPermissionsResponse,
   ApprovalMode,
   ProxyRequest,
+  ProxyResultEnvelope,
+  ProxyResultPollResponse,
   ProxyResponse,
-  ProxyResult
+  ProxyResult,
+  ProxySubmitResponse
 } from "@snip/shared"
 import { createApprovalRequest, waitForApproval } from "./approval.service.js"
 import { matchesPath } from "../lib/endpointMatcher.js"
 import { encryptionService } from "./encryption.service.js"
 import { googleAuthManager } from "./google-auth.service.js"
 
+const DEFAULT_POLL_TIMEOUT_SECONDS = 90
+const DEFAULT_POLL_TIMEOUT_MS = DEFAULT_POLL_TIMEOUT_SECONDS * 1000
+const DEFAULT_POLL_INTERVAL_SECONDS = 2
+
+function logProxyDebug(message: string, metadata: Record<string, unknown>) {
+  console.warn("[proxy-debug]", message, metadata)
+}
+
+function googleConnectionFailureMessage(
+  failureReason?: "CONNECTION_NOT_ACTIVE" | "MISSING_REFRESH_TOKEN" | "INVALID_GRANT" | "REFRESH_FAILED"
+): string {
+  switch (failureReason) {
+    case "MISSING_REFRESH_TOKEN":
+      return "Google OAuth connection is missing a refresh token. Reconnect the account and grant offline access."
+    case "INVALID_GRANT":
+      return "Google OAuth refresh token is invalid or revoked. Reconnect the account."
+    case "CONNECTION_NOT_ACTIVE":
+      return "Google OAuth connection is not active. Reconnect the account."
+    case "REFRESH_FAILED":
+      return "Google OAuth token refresh failed. Retry shortly or reconnect the account."
+    default:
+      return "Google OAuth connection is no longer valid. Reconnect the account."
+  }
+}
+
 function normalizeEndpoint(endpoint: string): string {
   if (!endpoint.startsWith("/")) {
     return `/${endpoint}`
   }
   return endpoint
+}
+
+function buildRequestUrlPath(
+  endpointPath: string,
+  query?: Record<string, string | number | boolean>
+): string {
+  const url = new URL(endpointPath, "https://snip.local")
+  for (const [key, value] of Object.entries(query ?? {})) {
+    url.searchParams.set(key, String(value))
+  }
+  return `${url.pathname}${url.search}`
+}
+
+function parseRequestUrlPath(
+  requestUrl: string
+): {
+  endpointPath: string
+  query: Record<string, string>
+} {
+  const parsed = new URL(requestUrl, "https://snip.local")
+  const query: Record<string, string> = {}
+  for (const [key, value] of parsed.searchParams.entries()) {
+    query[key] = value
+  }
+  return {
+    endpointPath: parsed.pathname,
+    query
+  }
 }
 
 function parseResponseBody(contentType: string | null, rawText: string): Record<string, unknown> | null {
@@ -166,6 +222,68 @@ function toProxyResponse(input: {
     resultReason: input.resultReason,
     ...(input.userContext !== undefined ? { userContext: input.userContext } : {})
   }
+}
+
+function toProxySubmitResponse(input: { requestId: string; status: ProxyResult }): ProxySubmitResponse {
+  return {
+    requestId: input.requestId,
+    status: input.status,
+    pollTimeoutSeconds: DEFAULT_POLL_TIMEOUT_SECONDS,
+    recommendedPollIntervalSeconds: DEFAULT_POLL_INTERVAL_SECONDS
+  }
+}
+
+function toProxyResultEnvelope(input: {
+  requestUrl: string
+  requestBody?: Record<string, unknown> | null
+  responseBody: Record<string, unknown> | null
+  resultReason: string
+  userContext?: string | null
+}): ProxyResultEnvelope {
+  return {
+    requestUrl: input.requestUrl,
+    ...(input.requestBody !== undefined && input.requestBody !== null
+      ? { requestBody: input.requestBody }
+      : {}),
+    responseBody: input.responseBody,
+    resultReason: input.resultReason,
+    ...(input.userContext ? { userContext: input.userContext } : {})
+  }
+}
+
+function toProxyPollResponse(input: {
+  status: ProxyResult
+  result?: ProxyResultEnvelope
+}): ProxyResultPollResponse {
+  if (input.status === "PENDING") {
+    return {
+      status: input.status,
+      pollAgainAfterSeconds: DEFAULT_POLL_INTERVAL_SECONDS
+    }
+  }
+
+  return {
+    status: input.status,
+    pollAgainAfterSeconds: 0,
+    ...(input.result ? { result: input.result } : {})
+  }
+}
+
+function schedulePendingRequestTimeout(proxiedRequestId: string) {
+  const timeout = setTimeout(async () => {
+    await prisma.proxiedRequest.updateMany({
+      where: {
+        id: proxiedRequestId,
+        result: "PENDING"
+      },
+      data: {
+        result: "TIMEOUT",
+        resultReason: resultReason("TIMEOUT")
+      }
+    })
+  }, DEFAULT_POLL_TIMEOUT_MS)
+
+  timeout.unref?.()
 }
 
 export function extractBearerToken(authorizationHeader?: string): string | null {
@@ -581,13 +699,31 @@ export async function processProxyRequest(
 
   if (isGoogleApi) {
     const authResult = await googleAuthManager.getValidAccessToken(connection, permission.endpoint.api)
+    logProxyDebug("google token check completed", {
+      flow: "legacy-processProxyRequest",
+      apiSlug: permission.endpoint.api.slug,
+      userApiConnectionId: connection.id,
+      connectionStatus: connection.status,
+      connectionIsUsable: authResult.connectionIsUsable,
+      refreshed: authResult.refreshed
+    })
+
     if (!authResult.connectionIsUsable || !authResult.accessToken) {
+      const failureMessage = googleConnectionFailureMessage(authResult.failureReason)
+      logProxyDebug("google connection unusable during initial token retrieval", {
+        flow: "legacy-processProxyRequest",
+        apiSlug: permission.endpoint.api.slug,
+        userApiConnectionId: connection.id,
+        connectionStatus: connection.status,
+        failureReason: authResult.failureReason ?? null
+      })
+
       return toProxyResponse({
         requestUrl: endpointPath,
         requestBody: request.body,
         responseBody: null,
         result: "UPSTREAM_ERROR",
-        resultReason: "Google OAuth connection is no longer valid. Reconnect the account."
+        resultReason: failureMessage
       })
     }
     accessToken = authResult.accessToken
@@ -748,6 +884,14 @@ export async function processProxyRequest(
 
   if (isGoogleApi && upstreamResponse.result === "UPSTREAM_ERROR" && upstreamResponse.upstreamStatus === 401) {
     const refreshResult = await googleAuthManager.refreshAndGetAccessToken(connection, permission.endpoint.api)
+    logProxyDebug("google refresh attempted after upstream 401", {
+      flow: "legacy-processProxyRequest",
+      apiSlug: permission.endpoint.api.slug,
+      userApiConnectionId: connection.id,
+      connectionIsUsable: refreshResult.connectionIsUsable,
+      refreshed: refreshResult.refreshed
+    })
+
     if (refreshResult.connectionIsUsable && refreshResult.accessToken) {
       upstreamResponse = await callUpstream({
         baseUrl: permission.endpoint.api.baseUrl,
@@ -758,11 +902,19 @@ export async function processProxyRequest(
         accessToken: refreshResult.accessToken
       })
     } else {
+      const failureMessage = googleConnectionFailureMessage(refreshResult.failureReason)
+      logProxyDebug("google refresh failed after upstream 401", {
+        flow: "legacy-processProxyRequest",
+        apiSlug: permission.endpoint.api.slug,
+        userApiConnectionId: connection.id,
+        failureReason: refreshResult.failureReason ?? null
+      })
+
       upstreamResponse = {
         requestUrl: endpointPath,
         responseBody: null,
         result: "UPSTREAM_ERROR",
-        resultReason: "Google OAuth connection is no longer valid. Reconnect the account."
+        resultReason: failureMessage
       }
     }
   }
@@ -791,6 +943,460 @@ export async function processProxyRequest(
     resultReason: upstreamResponse.resultReason,
     userContext: connection.userContext ?? undefined
   })
+}
+
+async function executeProxiedRequestById(proxiedRequestId: string): Promise<void> {
+  const proxiedRequest = await prisma.proxiedRequest.findUnique({
+    where: { id: proxiedRequestId },
+    include: {
+      endpoint: {
+        include: {
+          api: true
+        }
+      },
+      userApiConnection: true,
+      approvalRequest: true
+    }
+  })
+
+  if (!proxiedRequest || proxiedRequest.result !== "PENDING" || !proxiedRequest.endpoint) {
+    return
+  }
+
+  const permission = await prisma.agentPermission.findUnique({
+    where: {
+      agentTokenId_endpointId: {
+        agentTokenId: proxiedRequest.agentTokenId,
+        endpointId: proxiedRequest.endpointId!
+      }
+    }
+  })
+
+  if (!permission) {
+    await prisma.proxiedRequest.update({
+      where: { id: proxiedRequest.id },
+      data: {
+        result: "NO_PERMISSION",
+        resultReason: "Permission grant no longer exists for this endpoint"
+      }
+    })
+    return
+  }
+
+  if (permission.expiresAt && permission.expiresAt <= new Date()) {
+    await prisma.proxiedRequest.update({
+      where: { id: proxiedRequest.id },
+      data: {
+        result: "EXPIRED",
+        resultReason: "Permission for this endpoint has expired"
+      }
+    })
+    return
+  }
+
+  if (permission.approvalMode === "BLOCK") {
+    await prisma.proxiedRequest.update({
+      where: { id: proxiedRequest.id },
+      data: {
+        result: "BLOCKED",
+        resultReason: "Permission mode is BLOCK for this endpoint"
+      }
+    })
+    return
+  }
+
+  if (permission.approvalMode === "MANUAL" && proxiedRequest.approvalRequest?.status !== "APPROVED") {
+    return
+  }
+
+  const executionLocation =
+    proxiedRequest.endpoint.executionLocation ?? proxiedRequest.endpoint.api.defaultExecutionLocation
+
+  if (executionLocation === "IOS_DEVICE") {
+    return
+  }
+
+  if (
+    !hasRequiredConnectionScope({
+      apiSlug: proxiedRequest.endpoint.api.slug,
+      endpointSlug: proxiedRequest.endpoint.slug,
+      grantedScopes: proxiedRequest.userApiConnection.scopes
+    })
+  ) {
+    await prisma.proxiedRequest.update({
+      where: { id: proxiedRequest.id },
+      data: {
+        result: "NO_PERMISSION",
+        resultReason: "Connected Google account is missing required Calendar scope for this action"
+      }
+    })
+    return
+  }
+
+  const isGoogleApi = proxiedRequest.endpoint.api.slug.startsWith("google")
+  let accessToken: string
+
+  if (isGoogleApi) {
+    const authResult = await googleAuthManager.getValidAccessToken(
+      proxiedRequest.userApiConnection,
+      proxiedRequest.endpoint.api
+    )
+    logProxyDebug("google token check completed", {
+      flow: "async-executeProxiedRequestById",
+      proxiedRequestId: proxiedRequest.id,
+      apiSlug: proxiedRequest.endpoint.api.slug,
+      userApiConnectionId: proxiedRequest.userApiConnection.id,
+      connectionStatus: proxiedRequest.userApiConnection.status,
+      connectionIsUsable: authResult.connectionIsUsable,
+      refreshed: authResult.refreshed
+    })
+
+    if (!authResult.connectionIsUsable || !authResult.accessToken) {
+      const failureMessage = googleConnectionFailureMessage(authResult.failureReason)
+      logProxyDebug("google connection unusable during initial token retrieval", {
+        flow: "async-executeProxiedRequestById",
+        proxiedRequestId: proxiedRequest.id,
+        apiSlug: proxiedRequest.endpoint.api.slug,
+        userApiConnectionId: proxiedRequest.userApiConnection.id,
+        connectionStatus: proxiedRequest.userApiConnection.status,
+        failureReason: authResult.failureReason ?? null
+      })
+
+      await prisma.proxiedRequest.update({
+        where: { id: proxiedRequest.id },
+        data: {
+          result: "UPSTREAM_ERROR",
+          resultReason: failureMessage
+        }
+      })
+      return
+    }
+    accessToken = authResult.accessToken
+  } else {
+    try {
+      accessToken = encryptionService.decrypt(
+        Buffer.from(proxiedRequest.userApiConnection.encryptedAccessToken),
+        Buffer.from(proxiedRequest.userApiConnection.accessTokenIv)
+      )
+    } catch {
+      await prisma.proxiedRequest.update({
+        where: { id: proxiedRequest.id },
+        data: {
+          result: "UPSTREAM_ERROR",
+          resultReason: "Failed to decrypt upstream access token"
+        }
+      })
+      return
+    }
+  }
+
+  const requestStartedAt = proxiedRequest.createdAt.getTime()
+  const parsedRequestUrl = parseRequestUrlPath(proxiedRequest.requestUrl)
+  const storedRequestBody = (proxiedRequest.requestBody as Record<string, unknown> | null) ?? null
+  let upstreamResponse = await callUpstream({
+    baseUrl: proxiedRequest.endpoint.api.baseUrl,
+    endpointPath: parsedRequestUrl.endpointPath,
+    method: proxiedRequest.httpMethod ?? "GET",
+    query: parsedRequestUrl.query,
+    ...(storedRequestBody !== null ? { body: storedRequestBody } : {}),
+    accessToken
+  })
+
+  if (isGoogleApi && upstreamResponse.result === "UPSTREAM_ERROR" && upstreamResponse.upstreamStatus === 401) {
+    const refreshResult = await googleAuthManager.refreshAndGetAccessToken(
+      proxiedRequest.userApiConnection,
+      proxiedRequest.endpoint.api
+    )
+    logProxyDebug("google refresh attempted after upstream 401", {
+      flow: "async-executeProxiedRequestById",
+      proxiedRequestId: proxiedRequest.id,
+      apiSlug: proxiedRequest.endpoint.api.slug,
+      userApiConnectionId: proxiedRequest.userApiConnection.id,
+      connectionIsUsable: refreshResult.connectionIsUsable,
+      refreshed: refreshResult.refreshed
+    })
+
+    if (refreshResult.connectionIsUsable && refreshResult.accessToken) {
+      upstreamResponse = await callUpstream({
+        baseUrl: proxiedRequest.endpoint.api.baseUrl,
+        endpointPath: parsedRequestUrl.endpointPath,
+        method: proxiedRequest.httpMethod ?? "GET",
+        query: parsedRequestUrl.query,
+        ...(storedRequestBody !== null ? { body: storedRequestBody } : {}),
+        accessToken: refreshResult.accessToken
+      })
+    } else {
+      const failureMessage = googleConnectionFailureMessage(refreshResult.failureReason)
+      logProxyDebug("google refresh failed after upstream 401", {
+        flow: "async-executeProxiedRequestById",
+        proxiedRequestId: proxiedRequest.id,
+        apiSlug: proxiedRequest.endpoint.api.slug,
+        userApiConnectionId: proxiedRequest.userApiConnection.id,
+        failureReason: refreshResult.failureReason ?? null
+      })
+
+      upstreamResponse = {
+        requestUrl: proxiedRequest.requestUrl,
+        responseBody: null,
+        result: "UPSTREAM_ERROR",
+        resultReason: failureMessage
+      }
+    }
+  }
+
+  const updateData: Prisma.ProxiedRequestUncheckedUpdateInput = {
+    requestUrl: upstreamResponse.requestUrl,
+    result: upstreamResponse.result,
+    resultReason: upstreamResponse.resultReason,
+    durationMs: Date.now() - requestStartedAt
+  }
+
+  if (upstreamResponse.responseBody !== null) {
+    updateData.responseBody = upstreamResponse.responseBody as Prisma.InputJsonValue
+  }
+
+  await prisma.proxiedRequest.update({
+    where: { id: proxiedRequest.id },
+    data: updateData
+  })
+}
+
+export function triggerProxyRequestExecution(proxiedRequestId: string) {
+  void executeProxiedRequestById(proxiedRequestId)
+}
+
+export async function createProxyRequest(
+  agentOpaqueToken: string,
+  request: ProxyRequest
+): Promise<{ response?: ProxySubmitResponse; errorStatus?: number; errorMessage?: string }> {
+  const resolved = await resolveProxyRequest(agentOpaqueToken, request)
+  if (resolved.kind === "error") {
+    const isAuthError =
+      resolved.response.resultReason === "Invalid agent token" ||
+      resolved.response.resultReason === "Agent token has been revoked" ||
+      resolved.response.resultReason === "Agent token has expired"
+
+    return {
+      errorStatus: isAuthError ? 401 : 403,
+      errorMessage: resolved.response.resultReason
+    }
+  }
+
+  const { agentToken, permission, httpMethod, endpointPath } = resolved
+  const executionLocation =
+    permission.endpoint.executionLocation ?? permission.endpoint.api.defaultExecutionLocation
+
+  const connection = await prisma.userApiConnection.findUnique({
+    where: {
+      userId_apiId: {
+        userId: agentToken.userId,
+        apiId: permission.endpoint.apiId
+      }
+    }
+  })
+
+  if (!connection) {
+    return {
+      errorStatus: 409,
+      errorMessage: "User has no connection for this API"
+    }
+  }
+
+  const requestPathWithQuery = buildRequestUrlPath(endpointPath, request.query)
+  const createData: Prisma.ProxiedRequestUncheckedCreateInput = {
+    agentTokenId: agentToken.id,
+    userApiConnectionId: connection.id,
+    endpointId: permission.endpoint.id,
+    httpMethod,
+    requestUrl: requestPathWithQuery,
+    result: "PENDING",
+    resultReason: resultReason("PENDING"),
+    apiConnectionCredentialVersionUsed: connection.credentialVersion
+  }
+
+  if (request.body !== undefined) {
+    createData.requestBody = request.body as Prisma.InputJsonValue
+  }
+
+  if (request.threadId !== undefined) {
+    createData.threadId = request.threadId
+  }
+
+  if (request.threadType !== undefined) {
+    createData.threadType = request.threadType
+  }
+
+  const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000)
+  const recentRequestCount = await prisma.proxiedRequest.count({
+    where: {
+      agentTokenId: agentToken.id,
+      createdAt: {
+        gte: oneHourAgo
+      }
+    }
+  })
+
+  if (recentRequestCount >= agentToken.maxRequestsPerHour) {
+    createData.result = "RATE_LIMITED"
+    createData.resultReason = `This token exceeded maxRequestsPerHour (${agentToken.maxRequestsPerHour})`
+  }
+
+  if (!connection || connection.status !== "ACTIVE" || connection.disabledAt) {
+    createData.result = "UPSTREAM_ERROR"
+    createData.resultReason = "User has no active connection for this API"
+  }
+
+  if (
+    createData.result === "PENDING" &&
+    !hasRequiredConnectionScope({
+      apiSlug: permission.endpoint.api.slug,
+      endpointSlug: permission.endpoint.slug,
+      grantedScopes: connection.scopes
+    })
+  ) {
+    createData.result = "NO_PERMISSION"
+    createData.resultReason = "Connected Google account is missing required Calendar scope for this action"
+  }
+
+  if (executionLocation === "IOS_DEVICE" && permission.approvalMode === "AUTO" && createData.result === "PENDING") {
+    const targetUserDeviceId = await pickAutoExecutionTargetUserDeviceId(connection.id)
+    if (targetUserDeviceId) {
+      createData.autoExecutionTargetUserDeviceId = targetUserDeviceId
+    }
+  }
+
+  const proxiedRequest = await prisma.proxiedRequest.create({
+    data: createData
+  })
+
+  if (createData.result !== "PENDING") {
+    return {
+      response: toProxySubmitResponse({
+        requestId: proxiedRequest.id,
+        status: createData.result as ProxyResult
+      })
+    }
+  }
+
+  if (permission.approvalMode === "MANUAL") {
+    const actionSummary = buildActionSummary(httpMethod, endpointPath, request.body)
+
+    try {
+      await createApprovalRequest({
+        proxiedRequestId: proxiedRequest.id,
+        userId: agentToken.userId,
+        agentLabel: agentToken.label,
+        endpointSlug: permission.endpoint.slug,
+        actionSummary,
+        timeoutMs: DEFAULT_POLL_TIMEOUT_MS
+      })
+    } catch {
+      await prisma.proxiedRequest.update({
+        where: { id: proxiedRequest.id },
+        data: {
+          result: "UPSTREAM_ERROR",
+          resultReason: "Failed during approval flow"
+        }
+      })
+
+      return {
+        response: toProxySubmitResponse({
+          requestId: proxiedRequest.id,
+          status: "UPSTREAM_ERROR"
+        })
+      }
+    }
+
+    schedulePendingRequestTimeout(proxiedRequest.id)
+    return {
+      response: toProxySubmitResponse({
+        requestId: proxiedRequest.id,
+        status: "PENDING"
+      })
+    }
+  }
+
+  if (executionLocation === "IOS_DEVICE") {
+    schedulePendingRequestTimeout(proxiedRequest.id)
+    return {
+      response: toProxySubmitResponse({
+        requestId: proxiedRequest.id,
+        status: "PENDING"
+      })
+    }
+  }
+
+  triggerProxyRequestExecution(proxiedRequest.id)
+
+  return {
+    response: toProxySubmitResponse({
+      requestId: proxiedRequest.id,
+      status: "PENDING"
+    })
+  }
+}
+
+export async function getProxyRequestResult(
+  agentOpaqueToken: string,
+  requestId: string
+): Promise<{ response: ProxyResultPollResponse | null; unauthorized: boolean }> {
+  const token = await prisma.agentToken.findUnique({
+    where: { token: agentOpaqueToken },
+    select: {
+      id: true,
+      isRevoked: true,
+      expiresAt: true
+    }
+  })
+
+  if (!token || token.isRevoked || (token.expiresAt && token.expiresAt <= new Date())) {
+    return {
+      response: null,
+      unauthorized: true
+    }
+  }
+
+  const request = await prisma.proxiedRequest.findUnique({
+    where: { id: requestId },
+    include: {
+      userApiConnection: {
+        select: {
+          userContext: true
+        }
+      }
+    }
+  })
+
+  if (!request || request.agentTokenId !== token.id) {
+    return {
+      response: null,
+      unauthorized: false
+    }
+  }
+
+  const status = request.result as ProxyResult
+  if (status === "PENDING") {
+    return {
+      response: toProxyPollResponse({
+        status
+      }),
+      unauthorized: false
+    }
+  }
+
+  return {
+    response: toProxyPollResponse({
+      status,
+      result: toProxyResultEnvelope({
+        requestUrl: request.requestUrl,
+        requestBody: (request.requestBody as Record<string, unknown> | null) ?? null,
+        responseBody: (request.responseBody as Record<string, unknown> | null) ?? null,
+        resultReason: request.resultReason ?? resultReason(status),
+        userContext: request.userApiConnection.userContext ?? null
+      })
+    }),
+    unauthorized: false
+  }
 }
 
 export async function getAgentPermissions(

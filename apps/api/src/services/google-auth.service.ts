@@ -1,9 +1,13 @@
 import type { Api, UserApiConnection } from "@snip/db"
 import { prisma } from "@snip/db"
 import { encryptionService } from "./encryption.service.js"
-import { OAuthTokenExchangeError, refreshAccessToken } from "./oauth.service.js"
+import { GoogleOAuthError, refreshGoogleAccessToken } from "./google/google-oauth-client.js"
 
 const EXPIRY_SKEW_MS = 5 * 60 * 1000
+
+function logGoogleAuthDebug(message: string, metadata: Record<string, unknown>) {
+  console.warn("[google-auth-debug]", message, metadata)
+}
 
 type GoogleConnection = Pick<
   UserApiConnection,
@@ -20,6 +24,11 @@ interface AccessTokenResult {
   accessToken: string
   refreshed: boolean
   connectionIsUsable: boolean
+  failureReason?:
+    | "CONNECTION_NOT_ACTIVE"
+    | "MISSING_REFRESH_TOKEN"
+    | "INVALID_GRANT"
+    | "REFRESH_FAILED"
 }
 
 function isExpiringSoon(expiresAt: Date | null): boolean {
@@ -30,7 +39,7 @@ function isExpiringSoon(expiresAt: Date | null): boolean {
   return expiresAt.getTime() <= Date.now() + EXPIRY_SKEW_MS
 }
 
-function hasInvalidGrant(error: OAuthTokenExchangeError): boolean {
+function hasInvalidGrant(error: GoogleOAuthError): boolean {
   try {
     const payload = JSON.parse(error.responseText) as { error?: string }
     return payload.error === "invalid_grant"
@@ -44,15 +53,30 @@ class GoogleAuthManager {
 
   async getValidAccessToken(connection: GoogleConnection, api: Api): Promise<AccessTokenResult> {
     if (connection.status !== "ACTIVE") {
+      logGoogleAuthDebug("connection is not active", {
+        connectionId: connection.id,
+        status: connection.status,
+        apiSlug: api.slug
+      })
+
       return {
         accessToken: "",
         refreshed: false,
-        connectionIsUsable: false
+        connectionIsUsable: false,
+        failureReason: "CONNECTION_NOT_ACTIVE"
       }
     }
 
     const hasRefresh = Boolean(connection.encryptedRefreshToken && connection.refreshTokenIv)
     const shouldRefresh = hasRefresh && isExpiringSoon(connection.accessTokenExpiresAt)
+
+    logGoogleAuthDebug("evaluated token freshness", {
+      connectionId: connection.id,
+      apiSlug: api.slug,
+      hasRefresh,
+      accessTokenExpiresAt: connection.accessTokenExpiresAt?.toISOString() ?? null,
+      shouldRefresh
+    })
 
     if (!shouldRefresh) {
       return {
@@ -67,8 +91,17 @@ class GoogleAuthManager {
 
     const refreshed = await this.refreshAccessTokenWithLock(connection, api)
     if (refreshed.connectionIsUsable) {
+      logGoogleAuthDebug("refresh succeeded during proactive token check", {
+        connectionId: connection.id,
+        apiSlug: api.slug
+      })
       return refreshed
     }
+
+    logGoogleAuthDebug("refresh failed during proactive token check, using existing access token", {
+      connectionId: connection.id,
+      apiSlug: api.slug
+    })
 
     return {
       accessToken: encryptionService.decrypt(
@@ -82,10 +115,16 @@ class GoogleAuthManager {
 
   async refreshAndGetAccessToken(connection: GoogleConnection, api: Api): Promise<AccessTokenResult> {
     if (!connection.encryptedRefreshToken || !connection.refreshTokenIv) {
+      logGoogleAuthDebug("cannot refresh because refresh token is missing", {
+        connectionId: connection.id,
+        apiSlug: api.slug
+      })
+
       return {
         accessToken: "",
         refreshed: false,
-        connectionIsUsable: false
+        connectionIsUsable: false,
+        failureReason: "MISSING_REFRESH_TOKEN"
       }
     }
 
@@ -111,7 +150,8 @@ class GoogleAuthManager {
       return {
         accessToken: "",
         refreshed: false,
-        connectionIsUsable: false
+        connectionIsUsable: false,
+        failureReason: "MISSING_REFRESH_TOKEN"
       }
     }
 
@@ -121,7 +161,7 @@ class GoogleAuthManager {
     )
 
     try {
-      const tokenResponse = await refreshAccessToken(api, decryptedRefreshToken)
+      const tokenResponse = await refreshGoogleAccessToken(api, decryptedRefreshToken)
       const encryptedAccess = encryptionService.encrypt(tokenResponse.access_token)
 
       const updateData: Parameters<typeof prisma.userApiConnection.update>[0]["data"] = {
@@ -134,7 +174,10 @@ class GoogleAuthManager {
         revokedAt: null,
         lastRefreshedAt: new Date(),
         refreshFailCount: 0,
-        lastRefreshError: null
+        lastRefreshError: null,
+        credentialVersion: {
+          increment: 1
+        }
       }
 
       if (tokenResponse.refresh_token) {
@@ -160,13 +203,25 @@ class GoogleAuthManager {
         }
       })
 
+      logGoogleAuthDebug("oauth refresh succeeded", {
+        connectionId: connection.id,
+        apiSlug: api.slug,
+        receivedNewRefreshToken: Boolean(tokenResponse.refresh_token),
+        expiresInSeconds: tokenResponse.expires_in ?? null
+      })
+
       return {
         accessToken: tokenResponse.access_token,
         refreshed: true,
         connectionIsUsable: true
       }
     } catch (error) {
-      if (error instanceof OAuthTokenExchangeError && hasInvalidGrant(error)) {
+      if (error instanceof GoogleOAuthError && hasInvalidGrant(error)) {
+        logGoogleAuthDebug("oauth refresh failed with invalid_grant", {
+          connectionId: connection.id,
+          apiSlug: api.slug
+        })
+
         await prisma.userApiConnection.update({
           where: { id: connection.id },
           data: {
@@ -190,6 +245,12 @@ class GoogleAuthManager {
           }
         })
       } else {
+        logGoogleAuthDebug("oauth refresh failed with non-invalid_grant error", {
+          connectionId: connection.id,
+          apiSlug: api.slug,
+          error: error instanceof Error ? error.message : "refresh_failed"
+        })
+
         await prisma.userApiConnection.update({
           where: { id: connection.id },
           data: {
@@ -215,7 +276,11 @@ class GoogleAuthManager {
       return {
         accessToken: "",
         refreshed: false,
-        connectionIsUsable: false
+        connectionIsUsable: false,
+        failureReason:
+          error instanceof GoogleOAuthError && hasInvalidGrant(error)
+            ? "INVALID_GRANT"
+            : "REFRESH_FAILED"
       }
     }
   }

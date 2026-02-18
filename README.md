@@ -56,8 +56,9 @@ Then open `apps/ios-native/SnipNative.xcodeproj` in Xcode.
 
 ## Core Endpoints
 
-- `POST /proxy`
-- `GET /proxy/permissions`
+- `POST /v1/proxy-requests`
+- `GET /v1/proxy-requests/:requestId`
+- `GET /v1/proxy-requests/permissions`
 - `GET /public/llm-docs/v1`
 - `POST /approvals/:id/respond`
 - `POST /tokens`

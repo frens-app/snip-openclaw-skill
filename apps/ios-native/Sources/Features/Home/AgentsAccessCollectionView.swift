@@ -18,6 +18,7 @@ enum ConnectedToolsItem: Hashable {
 
 enum ConnectedToolsSelection {
   case connect(String)
+  case openConnection(String)
 }
 
 struct AgentsAccessCollectionView: UIViewRepresentable {
@@ -138,7 +139,7 @@ final class AgentAccessCell: UICollectionViewCell {
     clearSelectedView.backgroundColor = .clear
     selectedBackgroundView = clearSelectedView
 
-    gradientLayer.colors = [UIColor.systemTeal.cgColor, UIColor.systemBlue.cgColor]
+    setGradientColors([UIColor.systemBlue.cgColor, UIColor.systemTeal.cgColor])
     gradientLayer.startPoint = CGPoint(x: 0, y: 0)
     gradientLayer.endPoint = CGPoint(x: 1, y: 1)
     contentView.layer.insertSublayer(gradientLayer, at: 0)
@@ -180,7 +181,7 @@ final class AgentAccessCell: UICollectionViewCell {
   }
 
   func configureCreate() {
-    gradientLayer.colors = [UIColor.systemTeal.cgColor, UIColor.systemBlue.cgColor]
+    setGradientColors([UIColor.systemBlue.cgColor, UIColor.systemTeal.cgColor])
     plusIcon.isHidden = false
 
     titleLabel.text = "Create"
@@ -194,7 +195,7 @@ final class AgentAccessCell: UICollectionViewCell {
   }
 
   func configureToken(_ model: AgentPermissionCardModel) {
-    gradientLayer.colors = tokenGradient(for: model.id)
+    setGradientColors(tokenGradient(for: model.platform))
     plusIcon.isHidden = true
 
     titleLabel.text = model.agentName
@@ -206,16 +207,28 @@ final class AgentAccessCell: UICollectionViewCell {
     lastUsedValue.text = model.lastUsedAt.map { Self.relativeFormatter.localizedString(for: $0, relativeTo: Date()) } ?? "Never"
   }
 
-  private func tokenGradient(for id: String) -> [CGColor] {
-    let palette: [[UIColor]] = [
-      [UIColor(red: 0.18, green: 0.45, blue: 0.95, alpha: 1), UIColor(red: 0.12, green: 0.78, blue: 0.72, alpha: 1)],
-      [UIColor(red: 0.98, green: 0.54, blue: 0.18, alpha: 1), UIColor(red: 0.91, green: 0.19, blue: 0.42, alpha: 1)],
-      [UIColor(red: 0.24, green: 0.72, blue: 0.33, alpha: 1), UIColor(red: 0.03, green: 0.50, blue: 0.47, alpha: 1)],
-      [UIColor(red: 0.56, green: 0.35, blue: 0.95, alpha: 1), UIColor(red: 0.20, green: 0.24, blue: 0.90, alpha: 1)]
-    ]
+  private func tokenGradient(for platform: String?) -> [CGColor] {
+    switch platform?.uppercased() {
+    case "CLAUDE":
+      return [
+        UIColor(red: 0.96, green: 0.46, blue: 0.16, alpha: 1).cgColor,
+        UIColor(red: 1.00, green: 0.72, blue: 0.34, alpha: 1).cgColor
+      ]
+    case "CHATGPT":
+      return [
+        UIColor(red: 0.35, green: 0.80, blue: 0.76, alpha: 1).cgColor,
+        UIColor(red: 0.73, green: 0.95, blue: 0.92, alpha: 1).cgColor
+      ]
+    default:
+      return [UIColor.systemBlue.cgColor, UIColor.systemTeal.cgColor]
+    }
+  }
 
-    let index = abs(id.hashValue) % palette.count
-    return palette[index].map(\.cgColor)
+  private func setGradientColors(_ colors: [CGColor]) {
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    gradientLayer.colors = colors
+    CATransaction.commit()
   }
 }
 
@@ -290,6 +303,17 @@ struct ConnectedToolsCollectionView: UIViewRepresentable {
       return cell
     }
 
+    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+      switch items[indexPath.item] {
+      case .connected(let model):
+        if let connectionId = model.connectionId {
+          onSelect(.openConnection(connectionId))
+        }
+      case .available:
+        break
+      }
+    }
+
     func collectionView(
       _ collectionView: UICollectionView,
       layout collectionViewLayout: UICollectionViewLayout,
@@ -337,6 +361,7 @@ final class ConnectedToolCell: UICollectionViewCell {
     onConnectTap = nil
     connectButton.isHidden = false
     connectButton.isEnabled = true
+    connectButton.isUserInteractionEnabled = true
     connectButton.configuration?.image = nil
     connectButton.configuration?.title = "Connect"
     iconView.image = UIImage(systemName: "puzzlepiece.extension")
@@ -422,6 +447,7 @@ final class ConnectedToolCell: UICollectionViewCell {
 
     connectButton.isHidden = false
     connectButton.isEnabled = false
+    connectButton.isUserInteractionEnabled = false
     connectButton.configuration?.title = "Connected"
     connectButton.configuration?.image = UIImage(systemName: "checkmark.circle.fill")
     connectButton.configuration?.imagePadding = 6
@@ -440,6 +466,7 @@ final class ConnectedToolCell: UICollectionViewCell {
     onConnectTap = onConnect
     connectButton.isHidden = false
     connectButton.isEnabled = !isConnecting
+    connectButton.isUserInteractionEnabled = true
     connectButton.configuration?.image = nil
     connectButton.configuration?.title = isConnecting ? "Connecting..." : "Connect"
   }

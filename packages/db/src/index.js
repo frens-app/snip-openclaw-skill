@@ -1,8 +1,14 @@
 import { PrismaClient } from "@prisma/client";
 const globalForPrisma = globalThis;
+const enableQueryLogging = process.env.PRISMA_QUERY_LOGS === "true";
+const isDevelopment = process.env.NODE_ENV === "development";
 export const prisma = globalForPrisma.prisma ??
     new PrismaClient({
-        log: process.env.NODE_ENV === "development" ? ["query", "error", "warn"] : ["error"]
+        log: isDevelopment
+            ? enableQueryLogging
+                ? ["query", "error", "warn"]
+                : ["error", "warn"]
+            : ["error"]
     });
 if (process.env.NODE_ENV !== "production") {
     globalForPrisma.prisma = prisma;

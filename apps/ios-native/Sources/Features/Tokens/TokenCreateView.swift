@@ -5,7 +5,7 @@ struct TokenCreateView: View {
   @EnvironmentObject private var sessionStore: SessionStore
 
   @State private var label = ""
-  @State private var platform = "chatgpt"
+  @State private var platform: AgentPlatform = .chatgpt
   @State private var expiresAt = ""
 
   @State private var apis: [ApiWithEndpointsDTO] = []
@@ -23,9 +23,11 @@ struct TokenCreateView: View {
           .textInputAutocapitalization(.never)
           .autocorrectionDisabled()
 
-        TextField("Platform (chatgpt / claude / custom)", text: $platform)
-          .textInputAutocapitalization(.never)
-          .autocorrectionDisabled()
+        Picker("Platform", selection: $platform) {
+          ForEach(AgentPlatform.allCases) { platform in
+            Text(platform.displayName).tag(platform)
+          }
+        }
 
         TextField("Expiry ISO datetime (optional)", text: $expiresAt)
           .textInputAutocapitalization(.never)
@@ -230,7 +232,7 @@ struct TokenCreateView: View {
         method: "POST",
         body: TokenCreatePayload(
           label: trimmedLabel,
-          platform: platform.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : platform.trimmingCharacters(in: .whitespacesAndNewlines),
+          platform: platform,
           expiresAt: expiresAt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : expiresAt.trimmingCharacters(in: .whitespacesAndNewlines),
           permissions: permissions
         )
@@ -288,9 +290,28 @@ private struct PermissionSelection {
   var approvalMode: AgentApprovalMode
 }
 
+private enum AgentPlatform: String, Codable, CaseIterable, Identifiable {
+  case claude = "CLAUDE"
+  case chatgpt = "CHATGPT"
+  case other = "OTHER"
+
+  var id: String { rawValue }
+
+  var displayName: String {
+    switch self {
+    case .claude:
+      return "Claude"
+    case .chatgpt:
+      return "ChatGPT"
+    case .other:
+      return "Other"
+    }
+  }
+}
+
 private struct TokenCreatePayload: Encodable {
   let label: String
-  let platform: String?
+  let platform: AgentPlatform
   let expiresAt: String?
   let permissions: [TokenPermissionPayload]
 }

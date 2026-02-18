@@ -2,13 +2,29 @@
 
 import { useState } from "react"
 
-type ProxyResponse = {
+type ProxySubmitResponse = {
+  requestId: string
+  status: string
+  pollTimeoutSeconds: number
+  recommendedPollIntervalSeconds: number
+}
+
+type ProxyResultEnvelope = {
   requestUrl: string
   requestBody?: Record<string, unknown>
   responseBody: Record<string, unknown> | null
-  result: string
   resultReason: string
   userContext?: string
+}
+
+type ProxyPollResponse = {
+  status: string
+  pollAgainAfterSeconds: number
+  result?: ProxyResultEnvelope
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
 export function TestClient() {
@@ -19,8 +35,9 @@ export function TestClient() {
   const [creatingReminder, setCreatingReminder] = useState(false)
   const [reminderTitle, setReminderTitle] = useState("Snip test reminder")
   const [reminderNotes, setReminderNotes] = useState("Created from /test page")
+  const [pollStatus, setPollStatus] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [response, setResponse] = useState<ProxyResponse | null>(null)
+  const [response, setResponse] = useState<Record<string, unknown> | null>(null)
 
   function requireToken(): string | null {
     const trimmed = token.trim()
@@ -33,7 +50,7 @@ export function TestClient() {
 
   async function sendProxyRequest(payload: Record<string, unknown>, bearerToken: string) {
     const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3001"
-    const res = await fetch(`${apiBaseUrl}/proxy`, {
+    const submitRes = await fetch(`${apiBaseUrl}/v1/proxy-requests`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${bearerToken}`,
@@ -42,20 +59,54 @@ export function TestClient() {
       body: JSON.stringify(payload)
     })
 
-    const data = (await res.json()) as ProxyResponse
-    if (!res.ok) {
-      setError(
-        typeof data === "object" && data && "resultReason" in data
-          ? String(data.resultReason)
-          : `Request failed (${res.status})`
-      )
+    const submitData = (await submitRes.json()) as ProxySubmitResponse | { message?: string }
+    if (!submitRes.ok || !("requestId" in submitData)) {
+      const message = "message" in submitData && submitData.message ? submitData.message : `Request failed (${submitRes.status})`
+      setError(message)
+      return
     }
-    setResponse(data)
+
+    const startedAt = Date.now()
+    const timeoutMs = Math.max(submitData.pollTimeoutSeconds, 1) * 1000
+    const defaultPollMs = Math.max(submitData.recommendedPollIntervalSeconds, 1) * 1000
+
+    setPollStatus(`Submitted ${submitData.requestId}. Polling...`)
+
+    while (Date.now() - startedAt <= timeoutMs) {
+      const pollRes = await fetch(`${apiBaseUrl}/v1/proxy-requests/${submitData.requestId}`, {
+        headers: {
+          Authorization: `Bearer ${bearerToken}`
+        }
+      })
+
+      const pollData = (await pollRes.json()) as ProxyPollResponse | { message?: string }
+      if (!pollRes.ok || !("status" in pollData)) {
+        const message = "message" in pollData && pollData.message ? pollData.message : `Polling failed (${pollRes.status})`
+        setError(message)
+        return
+      }
+
+      setPollStatus(`Status: ${pollData.status}`)
+
+      if (pollData.status !== "PENDING") {
+        setResponse({
+          requestId: submitData.requestId,
+          ...pollData
+        })
+        return
+      }
+
+      const waitMs = Math.max(pollData.pollAgainAfterSeconds * 1000, defaultPollMs)
+      await sleep(waitMs)
+    }
+
+    setError(`Polling timed out after ${submitData.pollTimeoutSeconds}s`)
   }
 
   async function runTest() {
     setError(null)
     setResponse(null)
+    setPollStatus(null)
 
     const trimmed = requireToken()
     if (!trimmed) {
@@ -81,6 +132,7 @@ export function TestClient() {
   async function createCalendarEvent() {
     setError(null)
     setResponse(null)
+    setPollStatus(null)
 
     const trimmed = requireToken()
     if (!trimmed) {
@@ -129,6 +181,7 @@ export function TestClient() {
   async function fetchReminders() {
     setError(null)
     setResponse(null)
+    setPollStatus(null)
 
     const trimmed = requireToken()
     if (!trimmed) {
@@ -154,6 +207,7 @@ export function TestClient() {
   async function createReminder() {
     setError(null)
     setResponse(null)
+    setPollStatus(null)
 
     const trimmed = requireToken()
     if (!trimmed) {
@@ -324,6 +378,13 @@ export function TestClient() {
           {creatingReminder ? "Creating..." : "Create Reminder"}
         </button>
       </section>
+
+      {pollStatus ? (
+        <section className="card" style={{ marginBottom: 12 }}>
+          <strong>Polling</strong>
+          <p style={{ marginBottom: 0 }}>{pollStatus}</p>
+        </section>
+      ) : null}
 
       {error ? (
         <section className="card" style={{ marginBottom: 12, borderColor: "#fca5a5" }}>

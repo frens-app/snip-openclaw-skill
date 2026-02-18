@@ -16,7 +16,10 @@ export default async function ReferencePage() {
       <section className="card" style={{ marginBottom: 12 }}>
         <h2 style={{ marginTop: 0 }}>Core Endpoints</h2>
         <p className="code">
-          {docs.endpoints.proxy.method} {docs.endpoints.proxy.path}
+          {docs.endpoints.proxySubmit.method} {docs.endpoints.proxySubmit.path}
+        </p>
+        <p className="code">
+          {docs.endpoints.proxyResult.method} {docs.endpoints.proxyResult.path}
         </p>
         <p className="code">
           {docs.endpoints.permissions.method} {docs.endpoints.permissions.path}

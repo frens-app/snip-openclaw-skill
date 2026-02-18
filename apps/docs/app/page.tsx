@@ -17,7 +17,7 @@ export default function DocsHomePage() {
             Read integration behavior, approval model, and endpoint expectations before deploying.
           </p>
           <ul>
-            <li>Single proxy endpoint for all upstream API calls</li>
+            <li>Submit + poll proxy endpoints for all upstream API calls</li>
             <li>Per-endpoint token permissions</li>
             <li>Optional user approval for sensitive actions</li>
           </ul>

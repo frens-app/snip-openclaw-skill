@@ -111,7 +111,13 @@ struct ConnectionDTO: Codable, Identifiable {
   let status: String
   let revokedAt: Date?
   let disabledAt: Date?
+  let disabledReasonCode: String?
+  let disabledReason: String?
   let userContext: String?
+  let externalAccountRef: String?
+  let lastRefreshedAt: Date?
+  let refreshFailCount: Int?
+  let lastRefreshError: String?
   let createdAt: Date
   let updatedAt: Date
   let accessTokenExpiresAt: Date?

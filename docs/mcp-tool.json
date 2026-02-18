@@ -1,6 +1,6 @@
 {
   "name": "snip_proxy",
-  "description": "Proxy API requests through the user's Snip permission layer. Call GET /proxy/permissions first to discover allowed actions.",
+  "description": "Proxy API requests through the user's Snip permission layer. Submit with POST /v1/proxy-requests, then poll GET /v1/proxy-requests/{requestId}.",
   "auth": {
     "type": "bearer",
     "instructions": "Use the user's Snip token in Authorization: Bearer snip_..."
@@ -8,13 +8,18 @@
   "endpoints": {
     "permissions": {
       "method": "GET",
-      "path": "/proxy/permissions",
+      "path": "/v1/proxy-requests/permissions",
       "description": "List token permissions, approval modes, and expirations"
     },
-    "proxy": {
+    "proxySubmit": {
       "method": "POST",
-      "path": "/proxy",
-      "description": "Execute a proxied API call through Snip"
+      "path": "/v1/proxy-requests",
+      "description": "Submit a proxied API call through Snip"
+    },
+    "proxyResult": {
+      "method": "GET",
+      "path": "/v1/proxy-requests/{requestId}",
+      "description": "Poll submitted request status and retrieve terminal result"
     }
   },
   "parameters": {
@@ -25,5 +30,5 @@
     "threadId": "Optional conversation/thread id",
     "threadType": "Optional thread type"
   },
-  "timeoutBehavior": "Requests with MANUAL approvals can take up to 90 seconds while waiting for user approval."
+  "timeoutBehavior": "Submitted requests include pollTimeoutSeconds and should be polled using pollAgainAfterSeconds until status is terminal."
 }

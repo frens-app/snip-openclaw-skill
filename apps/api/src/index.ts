@@ -33,7 +33,7 @@ export function buildServer() {
   app.register(permissionRoutes, { prefix: "/permissions" })
   app.register(approvalRoutes, { prefix: "/approvals" })
   app.register(activityRoutes, { prefix: "/activity" })
-  app.register(proxyRoutes, { prefix: "/proxy" })
+  app.register(proxyRoutes, { prefix: "/v1/proxy-requests" })
   app.register(publicRoutes, { prefix: "/public" })
 
   return app

@@ -2,15 +2,62 @@ import type { FastifyPluginAsync } from "fastify"
 import { prisma } from "@snip/db"
 import { encryptionService } from "../../services/encryption.service.js"
 import {
-  buildAuthorizationUrl,
-  exchangeCodeForTokens,
+  buildGoogleAuthorizationUrl,
+  exchangeGoogleCodeForTokens,
   extractGoogleExternalAccountRefFromIdToken,
   fetchGoogleExternalAccountRefFromAccessToken,
-  OAuthTokenExchangeError
-} from "../../services/oauth.service.js"
+  GoogleOAuthError
+} from "../../services/google/google-oauth-client.js"
+import { RevokeConnectionError, revokeConnection } from "../../services/connections/revoke-connection.service.js"
 
 function asPrismaBytes(value: Buffer): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(value)
+}
+
+function serializeConnection(connection: {
+  id: string
+  apiId: string
+  api: {
+    slug: string
+    name: string
+    iconUrl: string | null
+  }
+  scopes: string[]
+  status: string
+  revokedAt: Date | null
+  disabledAt: Date | null
+  disabledReasonCode: string | null
+  disabledReason: string | null
+  userContext: string | null
+  externalAccountRef: string | null
+  lastRefreshedAt: Date | null
+  refreshFailCount: number
+  lastRefreshError: string | null
+  accessTokenExpiresAt: Date | null
+  createdAt: Date
+  updatedAt: Date
+}) {
+  return {
+    id: connection.id,
+    apiId: connection.apiId,
+    apiSlug: connection.api.slug,
+    apiName: connection.api.name,
+    apiIconUrl: connection.api.iconUrl,
+    scopes: connection.scopes,
+    status: connection.status,
+    revokedAt: connection.revokedAt,
+    disabledAt: connection.disabledAt,
+    disabledReasonCode: connection.disabledReasonCode,
+    disabledReason: connection.disabledReason,
+    userContext: connection.userContext,
+    externalAccountRef: connection.externalAccountRef,
+    lastRefreshedAt: connection.lastRefreshedAt,
+    refreshFailCount: connection.refreshFailCount,
+    lastRefreshError: connection.lastRefreshError,
+    accessTokenExpiresAt: connection.accessTokenExpiresAt,
+    createdAt: connection.createdAt,
+    updatedAt: connection.updatedAt
+  }
 }
 
 const connectionRoutes: FastifyPluginAsync = async (app) => {
@@ -36,27 +83,33 @@ const connectionRoutes: FastifyPluginAsync = async (app) => {
         }
       })
 
-      return connections.map((connection) => ({
-        id: connection.id,
-        apiId: connection.apiId,
-        apiSlug: connection.api.slug,
-        apiName: connection.api.name,
-        apiIconUrl: connection.api.iconUrl,
-        scopes: connection.scopes,
-        status: connection.status,
-        revokedAt: connection.revokedAt,
-        disabledAt: connection.disabledAt,
-        disabledReasonCode: connection.disabledReasonCode,
-        disabledReason: connection.disabledReason,
-        userContext: connection.userContext,
-        externalAccountRef: connection.externalAccountRef,
-        lastRefreshedAt: connection.lastRefreshedAt,
-        refreshFailCount: connection.refreshFailCount,
-        lastRefreshError: connection.lastRefreshError,
-        accessTokenExpiresAt: connection.accessTokenExpiresAt,
-        createdAt: connection.createdAt,
-        updatedAt: connection.updatedAt
-      }))
+      return connections.map(serializeConnection)
+    }
+  )
+
+  app.get(
+    "/:id",
+    {
+      preHandler: [app.authenticate]
+    },
+    async (request, reply) => {
+      if (!request.authUser) {
+        return reply.status(401).send({ message: "Unauthorized" })
+      }
+
+      const { id } = request.params as { id: string }
+      const connection = await prisma.userApiConnection.findUnique({
+        where: { id },
+        include: {
+          api: true
+        }
+      })
+
+      if (!connection || connection.userId !== request.authUser.userId) {
+        return reply.status(404).send({ message: "Connection not found" })
+      }
+
+      return serializeConnection(connection)
     }
   )
 
@@ -97,7 +150,26 @@ const connectionRoutes: FastifyPluginAsync = async (app) => {
         }
       )
 
-      const authorizationUrl = buildAuthorizationUrl(api, state)
+      const existingConnection = await prisma.userApiConnection.findUnique({
+        where: {
+          userId_apiId: {
+            userId: request.authUser.userId,
+            apiId: api.id
+          }
+        },
+        select: {
+          encryptedRefreshToken: true,
+          refreshTokenIv: true
+        }
+      })
+
+      const forceConsentPrompt =
+        api.slug.startsWith("google") &&
+        (!existingConnection?.encryptedRefreshToken || !existingConnection.refreshTokenIv)
+
+      const authorizationUrl = buildGoogleAuthorizationUrl(api, state, {
+        forceConsentPrompt
+      })
       return {
         authorizationUrl,
         state
@@ -270,7 +342,24 @@ const connectionRoutes: FastifyPluginAsync = async (app) => {
     })
 
     try {
-      const tokenResponse = await exchangeCodeForTokens(api, query.code)
+      const tokenResponse = await exchangeGoogleCodeForTokens(api, query.code)
+
+      if (
+        api.slug.startsWith("google") &&
+        !tokenResponse.refresh_token &&
+        (!existingConnection?.encryptedRefreshToken || !existingConnection.refreshTokenIv)
+      ) {
+        request.log.warn(
+          {
+            apiSlug: api.slug,
+            userId: statePayload.userId
+          },
+          "OAuth callback missing Google refresh_token with no existing refresh token on file"
+        )
+        return reply.status(502).send({
+          message: "Google OAuth did not return a refresh token. Reconnect and grant consent again."
+        })
+      }
 
       const encryptedAccess = encryptionService.encrypt(tokenResponse.access_token)
       const encryptedRefresh = tokenResponse.refresh_token
@@ -379,7 +468,7 @@ const connectionRoutes: FastifyPluginAsync = async (app) => {
       if (statePayload.returnTo) {
         const redirectUrl = new URL(statePayload.returnTo)
         redirectUrl.searchParams.set("ok", "false")
-        if (error instanceof OAuthTokenExchangeError) {
+        if (error instanceof GoogleOAuthError) {
           redirectUrl.searchParams.set("error", "Token exchange failed")
         } else {
           redirectUrl.searchParams.set("error", "OAuth callback failed")
@@ -387,7 +476,7 @@ const connectionRoutes: FastifyPluginAsync = async (app) => {
         return reply.redirect(redirectUrl.toString())
       }
 
-      if (error instanceof OAuthTokenExchangeError) {
+      if (error instanceof GoogleOAuthError) {
         request.log.warn(
           { apiSlug: api.slug, status: error.status, responseText: error.responseText },
           "OAuth token exchange failed"
@@ -399,8 +488,8 @@ const connectionRoutes: FastifyPluginAsync = async (app) => {
     }
   })
 
-  app.delete(
-    "/:id",
+  app.post(
+    "/:id/revoke",
     {
       preHandler: [app.authenticate]
     },
@@ -410,31 +499,34 @@ const connectionRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const { id } = request.params as { id: string }
-      const connection = await prisma.userApiConnection.findUnique({
-        where: { id }
-      })
+      try {
+        await revokeConnection({
+          connectionId: id,
+          userId: request.authUser.userId
+        })
+        return { ok: true }
+      } catch (error) {
+        if (error instanceof RevokeConnectionError) {
+          if (error.code === "NOT_FOUND") {
+            return reply.status(404).send({ message: "Connection not found" })
+          }
 
-      if (!connection || connection.userId !== request.authUser.userId) {
-        return reply.status(404).send({ message: "Connection not found" })
+          if (error.code === "UPSTREAM_REVOKE_FAILED") {
+            request.log.warn(
+              {
+                userId: request.authUser.userId,
+                connectionId: id,
+                upstreamStatus: error.upstreamStatus ?? null,
+                upstreamResponseText: error.upstreamResponseText?.slice(0, 2000) ?? null
+              },
+              "Google revoke failed during connection revoke"
+            )
+            return reply.status(502).send({ message: error.message })
+          }
+        }
+
+        throw error
       }
-
-      await prisma.userApiConnection.update({
-        where: { id },
-        data: {
-          status: "REVOKED",
-          revokedAt: new Date()
-        }
-      })
-
-      await prisma.userApiConnectionEvent.create({
-        data: {
-          userApiConnectionId: id,
-          eventType: "MANUALLY_DISCONNECTED",
-          message: "Connection disconnected by user"
-        }
-      })
-
-      return { ok: true }
     }
   )
 

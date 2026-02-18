@@ -10,6 +10,7 @@ export interface ProxyRequest {
 }
 
 export type ProxyResult =
+  | "PENDING"
   | "SUCCESS"
   | "USER_DECLINED"
   | "NO_PERMISSION"
@@ -26,6 +27,27 @@ export interface ProxyResponse {
   result: ProxyResult
   resultReason: string
   userContext?: string
+}
+
+export interface ProxySubmitResponse {
+  requestId: string
+  status: ProxyResult
+  pollTimeoutSeconds: number
+  recommendedPollIntervalSeconds: number
+}
+
+export interface ProxyResultEnvelope {
+  requestUrl: string
+  requestBody?: Record<string, unknown>
+  responseBody: Record<string, unknown> | null
+  resultReason: string
+  userContext?: string
+}
+
+export interface ProxyResultPollResponse {
+  status: ProxyResult
+  pollAgainAfterSeconds: number
+  result?: ProxyResultEnvelope
 }
 
 export interface AgentPermissionsResponse {

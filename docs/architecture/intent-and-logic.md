@@ -17,9 +17,9 @@ Snip is designed to make agent delegation safe enough for daily use by combining
 
 Current behavior:
 
-- Agents call Snip using a bearer token and request an endpoint via `POST /proxy`.
-- Snip validates token, permission, approval mode, and expiry before forwarding upstream.
-- Snip returns structured result codes (for example `SUCCESS`, `NO_PERMISSION`, `TIMEOUT`).
+- Agents call Snip using a bearer token and submit via `POST /v1/proxy-requests`.
+- Snip validates token, permission, approval mode, and expiry, then executes asynchronously.
+- Agents poll `GET /v1/proxy-requests/{requestId}` for status/result codes (for example `SUCCESS`, `NO_PERMISSION`, `TIMEOUT`).
 
 Planned behavior:
 
@@ -78,27 +78,27 @@ Threats partially addressed or out of scope:
 
 ## Request Lifecycle
 
-For each `POST /proxy` call, Snip follows this logic:
+For each `POST /v1/proxy-requests` call, Snip follows this logic:
 
 1. Validate bearer token and token state (exists, not revoked, not expired).
 2. Perform endpoint matching (path + HTTP method) against registered endpoints.
 3. Load matching `AgentPermission` and enforce permission/expiry checks.
 4. Apply approval mode:
    - `BLOCK`: return blocked result immediately.
-   - `MANUAL`: create approval request and wait for user decision (up to timeout).
+   - `MANUAL`: create approval request and keep request status `PENDING` until user decision/timeout.
    - `AUTO`: continue without manual approval.
 5. Resolve user API connection and decrypt upstream credentials.
 6. Forward request to upstream provider.
-7. Store `ProxiedRequest` audit record and return structured proxy response.
+7. Store `ProxiedRequest` audit record and return submit metadata (`requestId`, status, polling hints).
 
 ## Approval Logic
 
 Current behavior:
 
 - `MANUAL` creates an approval request and sends push notifications to registered user devices.
-- Proxy request can wait up to 90 seconds for a response.
+- Request status stays `PENDING` and clients poll for up to 90 seconds.
 - Approval states include `PENDING`, `APPROVED`, `DENIED`, and `EXPIRED`.
-- If approval is not received in time, proxy returns timeout-style result semantics.
+- If approval is not received in time, proxied request status becomes `TIMEOUT`.
 
 Planned behavior:
 
@@ -154,7 +154,7 @@ Snip keeps a Fastify HTTP API as the core gateway because:
 
 - The interface is public and agent-facing (not TypeScript-only clients).
 - OAuth callbacks, proxy semantics, and approval timeouts are HTTP-native concerns.
-- Agents and external tools benefit from stable REST-style endpoints and explicit status/result contracts.
+- Agents and external tools benefit from stable REST-style submit/poll endpoints and explicit status/result contracts.
 
 tRPC can still be useful for internal, first-party typed surfaces, but the gateway boundary is intentionally transport-agnostic and HTTP-first.
 

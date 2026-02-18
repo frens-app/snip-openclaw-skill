@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from "fastify"
 import { prisma, Prisma } from "@snip/db"
+import { triggerProxyRequestExecution } from "../../services/proxy.service.js"
 
 function withMethodAliasesForApproval(approval: any) {
   const proxiedRequest = approval.proxiedRequest ?? null
@@ -183,6 +184,8 @@ const approvalRoutes: FastifyPluginAsync = async (app) => {
             approvedBySessionId: request.authUser.sessionId
           }
         })
+
+        triggerProxyRequestExecution(approval.proxiedRequestId)
       }
 
       return updated
