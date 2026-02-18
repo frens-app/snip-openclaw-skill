@@ -109,6 +109,7 @@ final class AgentAccessCell: UICollectionViewCell {
   private let lastUsedTitle = UILabel()
   private let lastUsedValue = UILabel()
   private let plusIcon = UIImageView(image: UIImage(systemName: "plus"))
+  private let logoImageView = UIImageView()
   private let gradientLayer = CAGradientLayer()
 
   private static let relativeFormatter: RelativeDateTimeFormatter = {
@@ -148,6 +149,10 @@ final class AgentAccessCell: UICollectionViewCell {
     plusIcon.tintColor = .white
     plusIcon.contentMode = .scaleAspectFit
 
+    logoImageView.translatesAutoresizingMaskIntoConstraints = false
+    logoImageView.contentMode = .scaleAspectFit
+    logoImageView.isHidden = true
+
     [titleLabel, connectedTitle, connectedValue, lastUsedTitle, lastUsedValue].forEach { label in
       label.translatesAutoresizingMaskIntoConstraints = false
       label.textColor = .white
@@ -167,11 +172,17 @@ final class AgentAccessCell: UICollectionViewCell {
 
     contentView.addSubview(stack)
     contentView.addSubview(plusIcon)
+    contentView.addSubview(logoImageView)
 
     NSLayoutConstraint.activate([
       stack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 12),
-      stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -12),
+      stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -44),
       stack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 12),
+
+      logoImageView.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 10),
+      logoImageView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -10),
+      logoImageView.widthAnchor.constraint(equalToConstant: 24),
+      logoImageView.heightAnchor.constraint(equalToConstant: 24),
 
       plusIcon.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
       plusIcon.centerYAnchor.constraint(equalTo: contentView.centerYAnchor, constant: -10),
@@ -183,6 +194,8 @@ final class AgentAccessCell: UICollectionViewCell {
   func configureCreate() {
     setGradientColors([UIColor.systemBlue.cgColor, UIColor.systemTeal.cgColor])
     plusIcon.isHidden = false
+    logoImageView.isHidden = true
+    logoImageView.image = nil
 
     titleLabel.text = "Create"
     titleLabel.textAlignment = .center
@@ -195,8 +208,11 @@ final class AgentAccessCell: UICollectionViewCell {
   }
 
   func configureToken(_ model: AgentPermissionCardModel) {
-    setGradientColors(tokenGradient(for: model.platform))
+    let platformKey = resolvedPlatformKey(platform: model.platform, agentName: model.agentName)
+    setGradientColors(tokenGradient(for: platformKey))
     plusIcon.isHidden = true
+    logoImageView.image = platformLogo(for: platformKey)
+    logoImageView.isHidden = logoImageView.image == nil
 
     titleLabel.text = model.agentName
     titleLabel.textAlignment = .left
@@ -212,16 +228,45 @@ final class AgentAccessCell: UICollectionViewCell {
     case "CLAUDE":
       return [
         UIColor(red: 0.96, green: 0.46, blue: 0.16, alpha: 1).cgColor,
-        UIColor(red: 1.00, green: 0.72, blue: 0.34, alpha: 1).cgColor
+        UIColor(red: 0.93, green: 0.62, blue: 0.27, alpha: 1).cgColor
       ]
     case "CHATGPT":
       return [
         UIColor(red: 0.35, green: 0.80, blue: 0.76, alpha: 1).cgColor,
-        UIColor(red: 0.73, green: 0.95, blue: 0.92, alpha: 1).cgColor
+        UIColor(red: 0.55, green: 0.86, blue: 0.81, alpha: 1).cgColor
       ]
     default:
       return [UIColor.systemBlue.cgColor, UIColor.systemTeal.cgColor]
     }
+  }
+
+  private func platformLogo(for platform: String?) -> UIImage? {
+    switch platform?.uppercased() {
+    case "CLAUDE":
+      return UIImage(named: "ClaudeLogo")
+    case "CHATGPT":
+      return UIImage(named: "ChatGPTLogo")
+    default:
+      return nil
+    }
+  }
+
+  private func resolvedPlatformKey(platform: String?, agentName: String) -> String? {
+    if let platform, !platform.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      let normalized = platform.uppercased()
+      if normalized == "CLAUDE" || normalized == "CHATGPT" {
+        return normalized
+      }
+    }
+
+    let loweredName = agentName.lowercased()
+    if loweredName.contains("claude") {
+      return "CLAUDE"
+    }
+    if loweredName.contains("chatgpt") || loweredName.contains("chat gpt") {
+      return "CHATGPT"
+    }
+    return nil
   }
 
   private func setGradientColors(_ colors: [CGColor]) {

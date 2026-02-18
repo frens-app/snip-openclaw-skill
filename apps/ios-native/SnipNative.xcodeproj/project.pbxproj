@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		08B6CB10BC41B84066371730 /* DTOs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52133D8D2EC0D53C674003F6 /* DTOs.swift */; };
+		220F1328A643E2DCC398469D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EE59EF5BFC639231CB7C573E /* Assets.xcassets */; };
 		352268301DC6C5B384331AA7 /* TokenCreateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9253726B5F1A4C245D10343E /* TokenCreateView.swift */; };
 		382972505B7CF10F5A1EE4FB /* ConnectionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3396EB658CA28DC0A3EF1751 /* ConnectionsView.swift */; };
 		506D36D70CA5AE345ACC67F7 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3CDCEC84779CB4EF43339D4 /* KeychainStore.swift */; };
@@ -84,6 +85,7 @@
 		D4DCB995227DB3A154D407F5 /* DateDecodingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DateDecodingTests.swift; sourceTree = "<group>"; };
 		E78EFABC3064CA94DEA25ECA /* PushService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushService.swift; sourceTree = "<group>"; };
 		ED94C454ADE42C2238540602 /* SessionStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStoreTests.swift; sourceTree = "<group>"; };
+		EE59EF5BFC639231CB7C573E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -229,6 +231,7 @@
 			isa = PBXGroup;
 			children = (
 				08F99E9B257A04DFC1DB46F0 /* AppRoute.swift */,
+				EE59EF5BFC639231CB7C573E /* Assets.xcassets */,
 				5CD54978B899A375EE5B339D /* Info.plist */,
 				BAEDE030DC0AF669AC9863AC /* RootView.swift */,
 				0506BB703A4392212C19FFEA /* SnipNativeApp.swift */,
@@ -330,6 +333,7 @@
 			buildConfigurationList = 8EAC5B3E44DE62B0771A0124 /* Build configuration list for PBXNativeTarget "SnipNative" */;
 			buildPhases = (
 				E08B5C2AE2BA4341FB79A37D /* Sources */,
+				0AD9476F085BE22AE8897F15 /* Resources */,
 				71854685B0C4550ECE8608D3 /* Frameworks */,
 			);
 			buildRules = (
@@ -403,6 +407,17 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		0AD9476F085BE22AE8897F15 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				220F1328A643E2DCC398469D /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		93C3A16958F9F274FC2CCACB /* Sources */ = {
