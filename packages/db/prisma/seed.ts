@@ -8,6 +8,7 @@ import {
   ApiAuthorityMode
 } from "@prisma/client"
 import { Pool } from "pg"
+import { PROVIDER_REGISTRY } from "../../api-contracts/src/index.ts"
 
 const databaseUrl = process.env.DATABASE_URL ?? "postgresql://postgres:postgres@localhost:5432/snip"
 const pool = new Pool({
@@ -37,231 +38,26 @@ type SeedApi = {
   }[]
 }
 
-const registry: SeedApi[] = [
-  {
-    slug: "google-gmail",
-    name: "Google Gmail",
-    baseUrl: "https://gmail.googleapis.com",
-    iconUrl:
-      "https://images.icon-icons.com/2631/PNG/512/gmail_new_logo_icon_159149.png",
-    defaultExecutionLocation: ApiExecutionLocation.SERVER_PROVIDER,
-    defaultAuthorityMode: ApiAuthorityMode.OAUTH2,
-    oauthConfig: {
-      authUrl: "https://accounts.google.com/o/oauth2/v2/auth",
-      tokenUrl: "https://oauth2.googleapis.com/token",
-      scopes: [
-        "https://www.googleapis.com/auth/gmail.readonly",
-        "https://www.googleapis.com/auth/gmail.send",
-        "https://www.googleapis.com/auth/gmail.modify"
-      ]
-    },
-    endpoints: [
-      {
-        slug: "messages.list",
-        httpMethod: "GET",
-        pathPattern: "/gmail/v1/users/{userId}/messages",
-        description: "List Gmail messages for a user",
-        operationType: ApiEndpointOperationType.READ,
-        defaultApprovalMode: ApprovalMode.AUTO,
-        validApprovalModes: [ApprovalMode.AUTO, ApprovalMode.MANUAL, ApprovalMode.BLOCK],
-        executionLocation: ApiExecutionLocation.SERVER_PROVIDER,
-        authorityMode: ApiAuthorityMode.OAUTH2
-      },
-      {
-        slug: "messages.get",
-        httpMethod: "GET",
-        pathPattern: "/gmail/v1/users/{userId}/messages/{messageId}",
-        description: "Fetch a Gmail message",
-        operationType: ApiEndpointOperationType.READ,
-        defaultApprovalMode: ApprovalMode.AUTO,
-        validApprovalModes: [ApprovalMode.AUTO, ApprovalMode.MANUAL, ApprovalMode.BLOCK],
-        executionLocation: ApiExecutionLocation.SERVER_PROVIDER,
-        authorityMode: ApiAuthorityMode.OAUTH2
-      },
-      {
-        slug: "messages.send",
-        httpMethod: "POST",
-        pathPattern: "/gmail/v1/users/{userId}/messages/send",
-        description: "Send an email message via Gmail",
-        operationType: ApiEndpointOperationType.WRITE,
-        defaultApprovalMode: ApprovalMode.MANUAL,
-        validApprovalModes: [ApprovalMode.MANUAL, ApprovalMode.BLOCK],
-        executionLocation: ApiExecutionLocation.SERVER_PROVIDER,
-        authorityMode: ApiAuthorityMode.OAUTH2
-      },
-      {
-        slug: "messages.trash",
-        httpMethod: "POST",
-        pathPattern: "/gmail/v1/users/{userId}/messages/{messageId}/trash",
-        description: "Move an email message to trash",
-        operationType: ApiEndpointOperationType.DELETE,
-        defaultApprovalMode: ApprovalMode.MANUAL,
-        validApprovalModes: [ApprovalMode.MANUAL, ApprovalMode.BLOCK],
-        executionLocation: ApiExecutionLocation.SERVER_PROVIDER,
-        authorityMode: ApiAuthorityMode.OAUTH2
-      }
-    ]
-  },
-  {
-    slug: "google-calendar",
-    name: "Google Calendar",
-    baseUrl: "https://www.googleapis.com",
-    iconUrl:
-      "https://ssl.gstatic.com/calendar/images/dynamiclogo_2020q4/calendar_13_2x.png",
-    defaultExecutionLocation: ApiExecutionLocation.SERVER_PROVIDER,
-    defaultAuthorityMode: ApiAuthorityMode.OAUTH2,
-    oauthConfig: {
-      authUrl: "https://accounts.google.com/o/oauth2/v2/auth",
-      tokenUrl: "https://oauth2.googleapis.com/token",
-      scopes: ["https://www.googleapis.com/auth/calendar"]
-    },
-    endpoints: [
-      {
-        slug: "events.list",
-        httpMethod: "GET",
-        pathPattern: "/calendar/v3/calendars/{calendarId}/events",
-        description: "List calendar events",
-        operationType: ApiEndpointOperationType.READ,
-        defaultApprovalMode: ApprovalMode.AUTO,
-        validApprovalModes: [ApprovalMode.AUTO, ApprovalMode.MANUAL, ApprovalMode.BLOCK],
-        executionLocation: ApiExecutionLocation.SERVER_PROVIDER,
-        authorityMode: ApiAuthorityMode.OAUTH2
-      },
-      {
-        slug: "events.get",
-        httpMethod: "GET",
-        pathPattern: "/calendar/v3/calendars/{calendarId}/events/{eventId}",
-        description: "Get a calendar event",
-        operationType: ApiEndpointOperationType.READ,
-        defaultApprovalMode: ApprovalMode.AUTO,
-        validApprovalModes: [ApprovalMode.AUTO, ApprovalMode.MANUAL, ApprovalMode.BLOCK],
-        executionLocation: ApiExecutionLocation.SERVER_PROVIDER,
-        authorityMode: ApiAuthorityMode.OAUTH2
-      },
-      {
-        slug: "events.insert",
-        httpMethod: "POST",
-        pathPattern: "/calendar/v3/calendars/{calendarId}/events",
-        description: "Create a calendar event",
-        operationType: ApiEndpointOperationType.WRITE,
-        defaultApprovalMode: ApprovalMode.MANUAL,
-        validApprovalModes: [ApprovalMode.MANUAL, ApprovalMode.BLOCK],
-        executionLocation: ApiExecutionLocation.SERVER_PROVIDER,
-        authorityMode: ApiAuthorityMode.OAUTH2
-      },
-      {
-        slug: "events.update",
-        httpMethod: "PUT",
-        pathPattern: "/calendar/v3/calendars/{calendarId}/events/{eventId}",
-        description: "Update a calendar event",
-        operationType: ApiEndpointOperationType.UPDATE,
-        defaultApprovalMode: ApprovalMode.MANUAL,
-        validApprovalModes: [ApprovalMode.MANUAL, ApprovalMode.BLOCK],
-        executionLocation: ApiExecutionLocation.SERVER_PROVIDER,
-        authorityMode: ApiAuthorityMode.OAUTH2
-      },
-      {
-        slug: "events.delete",
-        httpMethod: "DELETE",
-        pathPattern: "/calendar/v3/calendars/{calendarId}/events/{eventId}",
-        description: "Delete a calendar event",
-        operationType: ApiEndpointOperationType.DELETE,
-        defaultApprovalMode: ApprovalMode.MANUAL,
-        validApprovalModes: [ApprovalMode.MANUAL, ApprovalMode.BLOCK],
-        executionLocation: ApiExecutionLocation.SERVER_PROVIDER,
-        authorityMode: ApiAuthorityMode.OAUTH2
-      }
-    ]
-  },
-  {
-    slug: "apple-reminders",
-    name: "Apple Reminders",
-    baseUrl: "device://eventkit/reminders",
-    iconUrl:
-      "https://help.apple.com/assets/6901605F8932D743590C1052/6901606051F5017DF90CB67F/en_US/e80a0db07aa2b3fc9a59429945fe082a.png",
-    defaultExecutionLocation: ApiExecutionLocation.IOS_DEVICE,
-    defaultAuthorityMode: ApiAuthorityMode.DEVICE_PERMISSION,
-    endpoints: [
-      {
-        slug: "lists.list",
-        httpMethod: "GET",
-        pathPattern: "/reminders/lists",
-        description: "List reminder lists available on device",
-        operationType: ApiEndpointOperationType.READ,
-        defaultApprovalMode: ApprovalMode.MANUAL,
-        validApprovalModes: [ApprovalMode.MANUAL, ApprovalMode.BLOCK],
-        executionLocation: ApiExecutionLocation.IOS_DEVICE,
-        authorityMode: ApiAuthorityMode.DEVICE_PERMISSION
-      },
-      {
-        slug: "reminders.list",
-        httpMethod: "GET",
-        pathPattern: "/reminders",
-        description: "List reminders on device",
-        operationType: ApiEndpointOperationType.READ,
-        defaultApprovalMode: ApprovalMode.MANUAL,
-        validApprovalModes: [ApprovalMode.MANUAL, ApprovalMode.BLOCK],
-        executionLocation: ApiExecutionLocation.IOS_DEVICE,
-        authorityMode: ApiAuthorityMode.DEVICE_PERMISSION
-      },
-      {
-        slug: "reminders.get",
-        httpMethod: "GET",
-        pathPattern: "/reminders/{reminderId}",
-        description: "Fetch a reminder by id",
-        operationType: ApiEndpointOperationType.READ,
-        defaultApprovalMode: ApprovalMode.MANUAL,
-        validApprovalModes: [ApprovalMode.MANUAL, ApprovalMode.BLOCK],
-        executionLocation: ApiExecutionLocation.IOS_DEVICE,
-        authorityMode: ApiAuthorityMode.DEVICE_PERMISSION
-      },
-      {
-        slug: "reminders.create",
-        httpMethod: "POST",
-        pathPattern: "/reminders",
-        description: "Create a reminder",
-        operationType: ApiEndpointOperationType.WRITE,
-        defaultApprovalMode: ApprovalMode.MANUAL,
-        validApprovalModes: [ApprovalMode.MANUAL, ApprovalMode.BLOCK],
-        executionLocation: ApiExecutionLocation.IOS_DEVICE,
-        authorityMode: ApiAuthorityMode.DEVICE_PERMISSION
-      },
-      {
-        slug: "reminders.update",
-        httpMethod: "PATCH",
-        pathPattern: "/reminders/{reminderId}",
-        description: "Update a reminder",
-        operationType: ApiEndpointOperationType.UPDATE,
-        defaultApprovalMode: ApprovalMode.MANUAL,
-        validApprovalModes: [ApprovalMode.MANUAL, ApprovalMode.BLOCK],
-        executionLocation: ApiExecutionLocation.IOS_DEVICE,
-        authorityMode: ApiAuthorityMode.DEVICE_PERMISSION
-      },
-      {
-        slug: "reminders.complete",
-        httpMethod: "POST",
-        pathPattern: "/reminders/{reminderId}/complete",
-        description: "Mark a reminder complete or incomplete",
-        operationType: ApiEndpointOperationType.UPDATE,
-        defaultApprovalMode: ApprovalMode.MANUAL,
-        validApprovalModes: [ApprovalMode.MANUAL, ApprovalMode.BLOCK],
-        executionLocation: ApiExecutionLocation.IOS_DEVICE,
-        authorityMode: ApiAuthorityMode.DEVICE_PERMISSION
-      },
-      {
-        slug: "reminders.delete",
-        httpMethod: "DELETE",
-        pathPattern: "/reminders/{reminderId}",
-        description: "Delete a reminder",
-        operationType: ApiEndpointOperationType.DELETE,
-        defaultApprovalMode: ApprovalMode.MANUAL,
-        validApprovalModes: [ApprovalMode.MANUAL, ApprovalMode.BLOCK],
-        executionLocation: ApiExecutionLocation.IOS_DEVICE,
-        authorityMode: ApiAuthorityMode.DEVICE_PERMISSION
-      }
-    ]
-  }
-]
+const registry: SeedApi[] = PROVIDER_REGISTRY.map((provider) => ({
+  slug: provider.slug,
+  name: provider.name,
+  baseUrl: provider.baseUrl,
+  iconUrl: provider.iconUrl,
+  defaultExecutionLocation: provider.defaultExecutionLocation as ApiExecutionLocation,
+  defaultAuthorityMode: provider.defaultAuthorityMode as ApiAuthorityMode,
+  oauthConfig: provider.oauthConfig,
+  endpoints: provider.endpoints.map((endpoint) => ({
+    slug: endpoint.slug,
+    httpMethod: endpoint.httpMethod,
+    pathPattern: endpoint.pathPattern,
+    description: endpoint.description,
+    operationType: endpoint.operationType as ApiEndpointOperationType,
+    defaultApprovalMode: endpoint.defaultApprovalMode as ApprovalMode,
+    validApprovalModes: endpoint.validApprovalModes as ApprovalMode[],
+    executionLocation: endpoint.executionLocation as ApiExecutionLocation,
+    authorityMode: endpoint.authorityMode as ApiAuthorityMode
+  }))
+}))
 
 async function main() {
   for (const apiEntry of registry) {

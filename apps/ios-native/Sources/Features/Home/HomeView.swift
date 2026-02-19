@@ -793,6 +793,11 @@ private final class RemindersExecutionService {
   }
 
   private let store = EKEventStore()
+  private let isoFormatter: ISO8601DateFormatter = {
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return formatter
+  }()
 
   func execute(approval: ApprovalRequestDTO) async throws -> ExecutionResult {
     AppLogger.approvals.info(
@@ -803,81 +808,170 @@ private final class RemindersExecutionService {
     AppLogger.approvals.info("Reminders permission granted for approvalId=\(approval.id, privacy: .public)")
 
     let requestUrl = approval.requestUrl ?? approval.endpoint
+    let parsedRequest = parseRequestUrl(requestUrl)
     let method = approval.method.uppercased()
     let payload = approval.requestBodyValue?.anyValue as? [String: Any]
 
-    if method == "POST", requestUrl == "/reminders" {
+    if method == "POST", parsedRequest.path == "/reminders" {
       AppLogger.approvals.info("Reminders execute branch=create")
-      let reminder = try createReminder(payload: payload)
+      let body = try decodeRequiredBody(RemindersCreateRequest.self, payload: payload)
+      let reminder = try createReminder(request: body)
       return try buildSuccessResult(
         requestUrl: requestUrl,
-        responseBody: reminderPayload(reminder)
+        responseBody: reminder
       )
     }
 
-    if method == "PATCH", requestUrl.hasPrefix("/reminders/") {
+    if method == "PATCH", parsedRequest.path.hasPrefix("/reminders/"), !parsedRequest.path.hasSuffix("/complete") {
       AppLogger.approvals.info("Reminders execute branch=update")
-      let reminderId = String(requestUrl.dropFirst("/reminders/".count))
-      let reminder = try await updateReminder(reminderId: reminderId, payload: payload)
+      let reminderId = String(parsedRequest.path.dropFirst("/reminders/".count))
+      let body = try decodeRequiredBody(RemindersUpdateRequest.self, payload: payload)
+      let reminder = try await updateReminder(reminderId: reminderId, request: body)
       return try buildSuccessResult(
         requestUrl: requestUrl,
-        responseBody: reminderPayload(reminder)
+        responseBody: reminder
       )
     }
 
-    if method == "GET", requestUrl.hasPrefix("/reminders/"), requestUrl != "/reminders" {
+    if method == "POST", parsedRequest.path.hasPrefix("/reminders/"), parsedRequest.path.hasSuffix("/complete") {
+      AppLogger.approvals.info("Reminders execute branch=complete")
+      let reminderId = String(
+        parsedRequest.path
+          .dropFirst("/reminders/".count)
+          .dropLast("/complete".count)
+      )
+      let body = try decodeBodyOrDefault(RemindersCompleteRequest.self, payload: payload, defaultValue: .init())
+      let reminder = try await completeReminder(reminderId: reminderId, request: body)
+      return try buildSuccessResult(
+        requestUrl: requestUrl,
+        responseBody: reminder
+      )
+    }
+
+    if method == "DELETE", parsedRequest.path.hasPrefix("/reminders/"), parsedRequest.path != "/reminders" {
+      AppLogger.approvals.info("Reminders execute branch=delete")
+      let reminderId = String(parsedRequest.path.dropFirst("/reminders/".count))
+      let response = try await deleteReminder(reminderId: reminderId)
+      return try buildSuccessResult(
+        requestUrl: requestUrl,
+        responseBody: response
+      )
+    }
+
+    if method == "GET", parsedRequest.path == "/reminders/lists" {
+      AppLogger.approvals.info("Reminders execute branch=list-lists")
+      let lists = fetchReminderLists()
+      return try buildSuccessResult(
+        requestUrl: requestUrl,
+        responseBody: ReminderListsListResponse(data: lists)
+      )
+    }
+
+    if method == "GET", parsedRequest.path.hasPrefix("/reminders/"), parsedRequest.path != "/reminders" {
       AppLogger.approvals.info("Reminders execute branch=get-by-id")
-      let reminderId = String(requestUrl.dropFirst("/reminders/".count))
+      let reminderId = String(parsedRequest.path.dropFirst("/reminders/".count))
       let reminder = try await fetchReminder(reminderId: reminderId)
       return try buildSuccessResult(
         requestUrl: requestUrl,
-        responseBody: reminderPayload(reminder)
+        responseBody: reminderRecord(reminder)
       )
     }
 
-    if method == "GET", requestUrl == "/reminders" {
+    if method == "GET", parsedRequest.path == "/reminders" {
       AppLogger.approvals.info("Reminders execute branch=list-all")
-      let reminders = try await fetchAllReminders()
-      let result = reminders.map(reminderPayload)
+      let reminders = try await fetchAllReminders(
+        listId: parsedRequest.query["listId"],
+        includeCompleted: parsedRequest.query["includeCompleted"]?.lowercased() != "false"
+      )
+      let result = reminders.map(reminderRecord)
       AppLogger.approvals.info("Reminders list-all count=\(result.count, privacy: .public)")
       return try buildSuccessResult(
         requestUrl: requestUrl,
-        responseBody: ["data": result]
+        responseBody: RemindersListResponse(data: result)
       )
     }
 
     throw APIError(
-      message: "Unsupported iOS Reminders request: \(method) \(requestUrl)",
+      message: "Unsupported iOS Reminders request: \(method) \(parsedRequest.path)",
       code: "ios_reminders_unsupported"
     )
   }
 
-  private func createReminder(payload: [String: Any]?) throws -> EKReminder {
+  private struct ParsedRequestUrl {
+    let path: String
+    let query: [String: String]
+  }
+
+  private func parseRequestUrl(_ requestUrl: String) -> ParsedRequestUrl {
+    if let components = URLComponents(string: requestUrl) {
+      let path = components.path.isEmpty ? requestUrl : components.path
+      let queryItems = components.queryItems ?? []
+      let query = queryItems.reduce(into: [String: String]()) { partialResult, item in
+        partialResult[item.name] = item.value ?? ""
+      }
+      return ParsedRequestUrl(path: path, query: query)
+    }
+
+    return ParsedRequestUrl(path: requestUrl, query: [:])
+  }
+
+  private func decodeRequiredBody<T: Decodable>(_ type: T.Type, payload: [String: Any]?) throws -> T {
+    guard let payload else {
+      throw APIError(message: "Request body is required", code: "ios_reminders_invalid_payload")
+    }
+    return try decodeBody(type, payload: payload)
+  }
+
+  private func decodeBodyOrDefault<T: Decodable>(_ type: T.Type, payload: [String: Any]?, defaultValue: T) throws -> T {
+    guard let payload, !payload.isEmpty else {
+      return defaultValue
+    }
+    return try decodeBody(type, payload: payload)
+  }
+
+  private func decodeBody<T: Decodable>(_ type: T.Type, payload: [String: Any]) throws -> T {
+    let data = try JSONSerialization.data(withJSONObject: payload, options: [])
+    do {
+      return try JSONDecoder().decode(type, from: data)
+    } catch {
+      throw APIError(message: "Invalid request body: \(error.localizedDescription)", code: "ios_reminders_invalid_payload")
+    }
+  }
+
+  private func createReminder(request: RemindersCreateRequest) throws -> ReminderRecord {
     AppLogger.approvals.info("Reminders create start")
     let reminder = EKReminder(eventStore: store)
-    reminder.calendar = store.defaultCalendarForNewReminders()
+    reminder.calendar = calendar(for: request.listId) ?? store.defaultCalendarForNewReminders()
 
-    reminder.title = (payload?["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    reminder.title = request.title.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !reminder.title.isEmpty else {
       throw APIError(message: "Reminder title is required", code: "ios_reminders_invalid_payload")
     }
 
-    if let notes = payload?["notes"] as? String {
+    if let notes = request.notes {
       reminder.notes = notes
+    }
+
+    if let dueDate = request.dueDate {
+      reminder.dueDateComponents = dateComponents(from: dueDate)
+    }
+
+    if let priority = request.priority {
+      reminder.priority = eventKitPriority(from: priority)
     }
 
     try store.save(reminder, commit: true)
     AppLogger.approvals.info(
       "Reminders create success id=\(reminder.calendarItemIdentifier, privacy: .public)"
     )
-    return reminder
+    return reminderRecord(reminder)
   }
 
-  private func updateReminder(reminderId: String, payload: [String: Any]?) async throws -> EKReminder {
+  private func updateReminder(reminderId: String, request: RemindersUpdateRequest) async throws -> ReminderRecord {
     AppLogger.approvals.info("Reminders update start reminderId=\(reminderId, privacy: .public)")
     let reminder = try await fetchReminder(reminderId: reminderId)
 
-    if let title = payload?["title"] as? String {
+    if let title = request.title {
       let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
       guard !trimmed.isEmpty else {
         throw APIError(message: "Reminder title cannot be empty", code: "ios_reminders_invalid_payload")
@@ -885,17 +979,98 @@ private final class RemindersExecutionService {
       reminder.title = trimmed
     }
 
-    if let notes = payload?["notes"] as? String {
+    if let notes = request.notes {
       reminder.notes = notes
     }
 
-    if let isCompleted = payload?["isCompleted"] as? Bool {
+    if let dueDate = request.dueDate {
+      reminder.dueDateComponents = dateComponents(from: dueDate)
+    }
+
+    if let isCompleted = request.isCompleted {
       reminder.isCompleted = isCompleted
+    }
+
+    if let priority = request.priority {
+      reminder.priority = eventKitPriority(from: priority)
+    }
+
+    if let listId = request.listId {
+      if let calendar = calendar(for: listId) {
+        reminder.calendar = calendar
+      }
     }
 
     try store.save(reminder, commit: true)
     AppLogger.approvals.info("Reminders update success reminderId=\(reminderId, privacy: .public)")
-    return reminder
+    return reminderRecord(reminder)
+  }
+
+  private func completeReminder(reminderId: String, request: RemindersCompleteRequest) async throws -> ReminderRecord {
+    let reminder = try await fetchReminder(reminderId: reminderId)
+    reminder.isCompleted = request.isCompleted
+    try store.save(reminder, commit: true)
+    return reminderRecord(reminder)
+  }
+
+  private func deleteReminder(reminderId: String) async throws -> RemindersDeleteResponse {
+    let reminder = try await fetchReminder(reminderId: reminderId)
+    try store.remove(reminder, commit: true)
+    return RemindersDeleteResponse(id: reminderId, deleted: true)
+  }
+
+  private func fetchReminderLists() -> [ReminderListRecord] {
+    let calendars = store.calendars(for: .reminder)
+    return calendars.map { calendar in
+      ReminderListRecord(
+        id: calendar.calendarIdentifier,
+        title: calendar.title,
+        sourceTitle: calendar.source.title,
+        colorHex: nil
+      )
+    }
+  }
+
+  private func calendar(for listId: String?) -> EKCalendar? {
+    guard let listId else {
+      return nil
+    }
+    return store.calendars(for: .reminder).first(where: { $0.calendarIdentifier == listId })
+  }
+
+  private func dateComponents(from value: String) -> DateComponents? {
+    guard let date = isoFormatter.date(from: value) else {
+      return nil
+    }
+    return Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+  }
+
+  private func eventKitPriority(from value: ContractReminderPriority) -> Int {
+    switch value {
+    case .none, .unknown:
+      return 0
+    case .high:
+      return 1
+    case .medium:
+      return 5
+    case .low:
+      return 9
+    }
+  }
+
+  private func reminderPriority(from eventKitPriority: Int) -> (priority: ContractReminderPriority, raw: String?) {
+    switch eventKitPriority {
+    case 0:
+      return (.none, nil)
+    case 1 ... 4:
+      return (.high, nil)
+    case 5:
+      return (.medium, nil)
+    case 6 ... 9:
+      return (.low, nil)
+    default:
+      return (.unknown, String(eventKitPriority))
+    }
   }
 
   private func fetchReminder(reminderId: String) async throws -> EKReminder {
@@ -915,9 +1090,14 @@ private final class RemindersExecutionService {
     throw APIError(message: "Reminder not found on device", code: "ios_reminders_not_found")
   }
 
-  private func fetchAllReminders() async throws -> [EKReminder] {
+  private func fetchAllReminders(listId: String? = nil, includeCompleted: Bool = true) async throws -> [EKReminder] {
     AppLogger.approvals.info("Reminders fetch-all start")
-    let calendars = store.calendars(for: .reminder)
+    let calendars = store.calendars(for: .reminder).filter { calendar in
+      guard let listId else {
+        return true
+      }
+      return calendar.calendarIdentifier == listId
+    }
     AppLogger.approvals.info("Reminders fetch-all calendars count=\(calendars.count, privacy: .public)")
     if calendars.isEmpty {
       AppLogger.approvals.info("Reminders fetch-all no calendars, returning empty")
@@ -944,16 +1124,18 @@ private final class RemindersExecutionService {
       }
     }
     let reminders = reminderIds.compactMap { store.calendarItem(withIdentifier: $0) as? EKReminder }
+    let filtered = includeCompleted ? reminders : reminders.filter { !$0.isCompleted }
     AppLogger.approvals.info("Reminders fetch-all rehydrated count=\(reminders.count, privacy: .public)")
-    return reminders
+    return filtered
   }
 
-  private func buildSuccessResult(
+  private func buildSuccessResult<T: Encodable>(
     requestUrl: String,
-    responseBody: [String: Any]
+    responseBody: T
   ) throws -> ExecutionResult {
     AppLogger.approvals.info("Reminders buildSuccessResult requestUrl=\(requestUrl, privacy: .public)")
-    let data = try JSONSerialization.data(withJSONObject: responseBody, options: [])
+    let encoder = JSONEncoder()
+    let data = try encoder.encode(responseBody)
     let json = String(data: data, encoding: .utf8)
     return ExecutionResult(
       requestUrl: requestUrl,
@@ -963,13 +1145,21 @@ private final class RemindersExecutionService {
     )
   }
 
-  private func reminderPayload(_ reminder: EKReminder) -> [String: Any] {
-    [
-      "id": reminder.calendarItemIdentifier,
-      "title": reminder.title,
-      "notes": reminder.notes ?? NSNull(),
-      "isCompleted": reminder.isCompleted
-    ]
+  private func reminderRecord(_ reminder: EKReminder) -> ReminderRecord {
+    let dueDate = reminder.dueDateComponents.flatMap { Calendar.current.date(from: $0) }.map { isoFormatter.string(from: $0) }
+    let priority = reminderPriority(from: reminder.priority)
+
+    return ReminderRecord(
+      id: reminder.calendarItemIdentifier,
+      title: reminder.title,
+      notes: reminder.notes,
+      isCompleted: reminder.isCompleted,
+      dueDate: dueDate,
+      priority: priority.priority,
+      priorityRaw: priority.raw,
+      listId: reminder.calendar?.calendarIdentifier,
+      listTitle: reminder.calendar?.title
+    )
   }
 }
 

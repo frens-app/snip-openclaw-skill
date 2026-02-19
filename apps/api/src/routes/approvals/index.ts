@@ -5,12 +5,19 @@ import { getApprovalCapability } from "../../services/approval-capability.servic
 
 function withMethodAliasesForApproval(approval: any) {
   const proxiedRequest = approval.proxiedRequest ?? null
+  const endpointContractKey =
+    proxiedRequest?.endpoint?.api?.slug && proxiedRequest?.endpoint?.slug
+      ? `${proxiedRequest.endpoint.api.slug}:${proxiedRequest.endpoint.slug}`
+      : null
+
   return {
     ...approval,
+    endpointContractKey,
     method: proxiedRequest?.httpMethod ?? "ACTION",
     proxiedRequest: proxiedRequest
       ? {
           ...proxiedRequest,
+          endpointContractKey,
           method: proxiedRequest.httpMethod ?? "ACTION"
         }
       : proxiedRequest

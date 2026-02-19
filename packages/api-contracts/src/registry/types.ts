@@ -1,0 +1,44 @@
+import type { ZodTypeAny } from "zod"
+import type {
+  ApiAuthorityMode,
+  ApiEndpointOperationType,
+  ApiExecutionLocation,
+  ApprovalMode,
+  HttpMethod,
+} from "../common/enums.js"
+
+export type EndpointContractMetadata = {
+  key: string
+  apiSlug: string
+  apiName: string
+  endpointSlug: string
+  httpMethod: HttpMethod
+  pathPattern: string
+  description: string
+  operationType: ApiEndpointOperationType
+  defaultApprovalMode: ApprovalMode
+  validApprovalModes: readonly ApprovalMode[]
+  executionLocation: ApiExecutionLocation
+  authorityMode: ApiAuthorityMode
+  requestBodySchemaId: string | null
+  querySchemaId: string | null
+  responseSchemaId: string
+  pathParamsSchemaId: string | null
+}
+
+export type EndpointContract = EndpointContractMetadata & {
+  requestBodySchema: ZodTypeAny | null
+  querySchema: ZodTypeAny | null
+  responseSchema: ZodTypeAny
+  pathParamsSchema: ZodTypeAny | null
+}
+
+export type ProviderMetadata = {
+  slug: string
+  name: string
+  baseUrl: string
+  iconUrl: string
+  defaultExecutionLocation: ApiExecutionLocation
+  defaultAuthorityMode: ApiAuthorityMode
+  oauthConfig?: Record<string, unknown>
+}

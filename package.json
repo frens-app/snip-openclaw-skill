@@ -8,9 +8,11 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "turbo dev --filter=@snip/api --filter=@snip/docs --filter=@snip/infra",
+    "dev": "yarn workspace @snip/api-contracts build:swift && turbo dev --filter=@snip/api --filter=@snip/docs --filter=@snip/infra",
     "build": "turbo build",
     "lint": "turbo lint",
+    "contracts:build": "yarn workspace @snip/api-contracts build:contracts",
+    "contracts:check": "yarn workspace @snip/api-contracts lint && yarn workspace @snip/api-contracts build:contracts",
     "db:generate": "turbo db:generate --filter=@snip/db",
     "db:push": "turbo db:push --filter=@snip/db",
     "db:seed": "turbo db:seed --filter=@snip/db",

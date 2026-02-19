@@ -1,8 +1,140 @@
+import fs from "node:fs/promises"
+import { createRequire } from "node:module"
+import path from "node:path"
 import type { FastifyPluginAsync } from "fastify"
 import { prisma } from "@snip/db"
+import { PROVIDER_REGISTRY } from "@snip/api-contracts"
 import { config } from "../../config.js"
 
+const require = createRequire(import.meta.url)
+
+function openApiCandidates(): string[] {
+  const candidates: string[] = []
+
+  try {
+    const contractsEntryPath = require.resolve("@snip/api-contracts")
+    candidates.push(path.resolve(path.dirname(contractsEntryPath), "../generated/openapi/openapi.v2.json"))
+  } catch {
+    // Ignore package resolution failures and continue with cwd-based fallbacks.
+  }
+
+  candidates.push(path.resolve(process.cwd(), "packages/api-contracts/generated/openapi/openapi.v2.json"))
+  candidates.push(path.resolve(process.cwd(), "../../packages/api-contracts/generated/openapi/openapi.v2.json"))
+
+  return [...new Set(candidates)]
+}
+
+async function readOpenApiV2Document(): Promise<Record<string, unknown> | null> {
+  for (const candidatePath of openApiCandidates()) {
+    try {
+      const raw = await fs.readFile(candidatePath, "utf8")
+      return JSON.parse(raw) as Record<string, unknown>
+    } catch {
+      // Try next candidate.
+    }
+  }
+
+  return null
+}
+
 const publicRoutes: FastifyPluginAsync = async (app) => {
+  app.get("/openapi/v2.json", async (_request, reply) => {
+    const document = await readOpenApiV2Document()
+    if (document) {
+      return reply.send(document)
+    }
+
+    return reply.status(503).send({
+      message: "OpenAPI v2 document is unavailable. Run `yarn contracts:build`.",
+    })
+  })
+
+  app.get("/llm-docs/v2", async () => {
+    return {
+      name: "Snip",
+      version: "v2",
+      description:
+        "Snip v2 API contracts for proxy request submission, polling, and endpoint-specific validation.",
+      apiBaseUrl: config.apiBaseUrl,
+      auth: {
+        type: "bearer",
+        header: "Authorization: Bearer snip_<token>",
+        tokenPrefix: "snip_",
+        notes: [
+          "Tokens are opaque and user-scoped.",
+          "Use GET /v2/proxy-requests/permissions before submitting requests.",
+        ],
+      },
+      endpoints: {
+        proxySubmit: {
+          method: "POST",
+          path: "/v2/proxy-requests",
+          requestSchemaId: "proxy.v2.submit.request",
+          responseSchemaId: "proxy.v2.submit.response",
+        },
+        proxyResult: {
+          method: "GET",
+          path: "/v2/proxy-requests/{requestId}",
+          responseSchemaId: "proxy.v2.poll.response",
+        },
+        permissions: {
+          method: "GET",
+          path: "/v2/proxy-requests/permissions",
+          responseSchemaId: "proxy.v2.permissions.response",
+          description: "Returns all endpoints available to the presented agent token.",
+        },
+        openApi: {
+          method: "GET",
+          path: "/public/openapi/v2.json",
+        },
+      },
+      behaviors: {
+        approvals: {
+          manualModeTimeoutSeconds: 90,
+          notes: [
+            "Submitted requests return immediately. Poll request status until terminal.",
+            "If the user does not respond in time, result is TIMEOUT.",
+          ],
+        },
+      },
+      supportedApis: PROVIDER_REGISTRY.map((api) => ({
+        apiName: api.name,
+        apiSlug: api.slug,
+        baseUrl: api.baseUrl,
+        iconUrl: api.iconUrl,
+        defaultExecutionLocation: api.defaultExecutionLocation,
+        defaultAuthorityMode: api.defaultAuthorityMode,
+        endpoints: api.endpoints.map((endpoint) => ({
+          endpointContractKey: endpoint.key,
+          endpointSlug: endpoint.slug,
+          httpMethod: endpoint.httpMethod,
+          pathPattern: endpoint.pathPattern,
+          operationType: endpoint.operationType,
+          defaultApprovalMode: endpoint.defaultApprovalMode,
+          validApprovalModes: endpoint.validApprovalModes,
+          executionLocation: endpoint.executionLocation,
+          authorityMode: endpoint.authorityMode,
+          description: endpoint.description,
+          requestBodySchemaId: endpoint.requestBodySchemaId,
+          querySchemaId: endpoint.querySchemaId,
+          pathParamsSchemaId: endpoint.pathParamsSchemaId,
+          responseSchemaId: endpoint.responseSchemaId,
+        })),
+      })),
+      examples: [
+        {
+          name: "List permissions (v2)",
+          curl: "curl -H 'Authorization: Bearer snip_xxx' https://api.snip.app/v2/proxy-requests/permissions",
+        },
+        {
+          name: "Submit proxy request (v2)",
+          curl:
+            "curl -X POST https://api.snip.app/v2/proxy-requests -H 'Authorization: Bearer snip_xxx' -H 'Content-Type: application/json' -d '{\"endpoint\":\"/reminders\",\"method\":\"POST\",\"body\":{\"title\":\"Buy milk\"}}'",
+        },
+      ],
+    }
+  })
+
   app.get("/llm-docs/v1", async () => {
     const apis = await prisma.api.findMany({
       include: {

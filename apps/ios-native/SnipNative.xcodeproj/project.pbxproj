@@ -3,14 +3,15 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 63;
+	objectVersion = 77;
 	objects = {
 
 /* Begin PBXBuildFile section */
-			AA31F26A8B4C4F73A0E1D9F1 /* AppleRemindersTestingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAB7D52E9D304D4FA9E2B7C2 /* AppleRemindersTestingView.swift */; };
-			08B6CB10BC41B84066371730 /* DTOs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52133D8D2EC0D53C674003F6 /* DTOs.swift */; };
+		08B6CB10BC41B84066371730 /* DTOs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52133D8D2EC0D53C674003F6 /* DTOs.swift */; };
+		1DB7D9748F8BF3CB7A7BACB5 /* GmailContracts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ACD5A066B4902D2541B9597 /* GmailContracts.swift */; };
 		1E061F2BA62AF756DB0AC494 /* DevMenuAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31A74EED3258492174A65F63 /* DevMenuAction.swift */; };
 		220F1328A643E2DCC398469D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EE59EF5BFC639231CB7C573E /* Assets.xcassets */; };
+		3394C52EE95696F7D03E598F /* RemindersContracts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 130170C7FD63ADD07768DC11 /* RemindersContracts.swift */; };
 		33DF5F26A281C624068336BE /* DevMenuView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C99E928204E3F7834101724 /* DevMenuView.swift */; };
 		352268301DC6C5B384331AA7 /* TokenCreateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9253726B5F1A4C245D10343E /* TokenCreateView.swift */; };
 		382972505B7CF10F5A1EE4FB /* ConnectionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3396EB658CA28DC0A3EF1751 /* ConnectionsView.swift */; };
@@ -31,11 +32,13 @@
 		BB723C7E86BFE5A70B9090C2 /* SessionStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED94C454ADE42C2238540602 /* SessionStoreTests.swift */; };
 		BDC3233DEA5C86B42D9ADAA3 /* SessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7923E816AE4B4385E80DC8CD /* SessionStore.swift */; };
 		BDFF9FC7472C2E29A4E7ADDF /* ActivityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 197F94632D09FEBCE3BBA478 /* ActivityView.swift */; };
+		C68DBBB2B4CE5FB3EACA5E14 /* AppleRemindersTestingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E0ADE579CB902FDC2B54951 /* AppleRemindersTestingView.swift */; };
 		C92F6A17A69F7243D3ECC14E /* ApprovalsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18CA873501AD5F6023454416 /* ApprovalsView.swift */; };
 		CD446707A558BE2ABE76D2D4 /* DevMenuRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DDC2E3B8E1A9E50C72C4092 /* DevMenuRunner.swift */; };
 		CD898AEA73B0BDCCE152E685 /* DevMenuVisibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5163D6D41CF7A4C0A23BADA2 /* DevMenuVisibilityTests.swift */; };
 		CE6967BD613F7080AFD9AEE0 /* AuthService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36E499C18FD858282412385A /* AuthService.swift */; };
 		D0D02EF9605AAE1CFC007BBA /* APIClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8058FB6EF8DADD2D03BFB540 /* APIClientTests.swift */; };
+		D4EE70D9EECA3DEDEB2940EF /* GoogleCalendarContracts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BD700D639ACB1CC746F9CD5 /* GoogleCalendarContracts.swift */; };
 		D5D38402A08E692308071469 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FB7E722016EE55367BE9277 /* APIClient.swift */; };
 		D6D040C898F16AECB7E00D61 /* DevMenuStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E67AD0D1427885945F07FA5 /* DevMenuStoreTests.swift */; };
 		D7E6A62B679B6E3C8D71ED66 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAEDE030DC0AF669AC9863AC /* RootView.swift */; };
@@ -60,17 +63,19 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-			0506BB703A4392212C19FFEA /* SnipNativeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnipNativeApp.swift; sourceTree = "<group>"; };
-			08F99E9B257A04DFC1DB46F0 /* AppRoute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRoute.swift; sourceTree = "<group>"; };
-			AAB7D52E9D304D4FA9E2B7C2 /* AppleRemindersTestingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleRemindersTestingView.swift; sourceTree = "<group>"; };
-			0C99E928204E3F7834101724 /* DevMenuView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevMenuView.swift; sourceTree = "<group>"; };
+		0506BB703A4392212C19FFEA /* SnipNativeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnipNativeApp.swift; sourceTree = "<group>"; };
+		08F99E9B257A04DFC1DB46F0 /* AppRoute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRoute.swift; sourceTree = "<group>"; };
+		0ACD5A066B4902D2541B9597 /* GmailContracts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GmailContracts.swift; sourceTree = "<group>"; };
+		0C99E928204E3F7834101724 /* DevMenuView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevMenuView.swift; sourceTree = "<group>"; };
 		0DDC2E3B8E1A9E50C72C4092 /* DevMenuRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevMenuRunner.swift; sourceTree = "<group>"; };
 		0FB7E722016EE55367BE9277 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
 		0FD09E5B302DDAE0537960EF /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		130170C7FD63ADD07768DC11 /* RemindersContracts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemindersContracts.swift; sourceTree = "<group>"; };
 		16A8A1228FBD73439D5239F4 /* APIError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIError.swift; sourceTree = "<group>"; };
 		18CA873501AD5F6023454416 /* ApprovalsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApprovalsView.swift; sourceTree = "<group>"; };
 		197F94632D09FEBCE3BBA478 /* ActivityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityView.swift; sourceTree = "<group>"; };
 		2881C801C43D963A0C7ABDE6 /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
+		2E0ADE579CB902FDC2B54951 /* AppleRemindersTestingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleRemindersTestingView.swift; sourceTree = "<group>"; };
 		31A74EED3258492174A65F63 /* DevMenuAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevMenuAction.swift; sourceTree = "<group>"; };
 		3396EB658CA28DC0A3EF1751 /* ConnectionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionsView.swift; sourceTree = "<group>"; };
 		36E499C18FD858282412385A /* AuthService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthService.swift; sourceTree = "<group>"; };
@@ -81,12 +86,13 @@
 		5023B50B8E84B66BE938CA16 /* SnipNative.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SnipNative.entitlements; sourceTree = "<group>"; };
 		5163D6D41CF7A4C0A23BADA2 /* DevMenuVisibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevMenuVisibilityTests.swift; sourceTree = "<group>"; };
 		52133D8D2EC0D53C674003F6 /* DTOs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DTOs.swift; sourceTree = "<group>"; };
-		5474EF980A724A4145B5E92C /* SnipNative.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SnipNative.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5474EF980A724A4145B5E92C /* SnipNative.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SnipNative.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		568D8CED1186B0532F883AE2 /* GoogleSignInProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleSignInProvider.swift; sourceTree = "<group>"; };
 		5CD54978B899A375EE5B339D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		5FB54E61D44125ACED4F9E36 /* AppConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppConfig.swift; sourceTree = "<group>"; };
 		6932609BC7B426752B6DA2B5 /* DevMenuStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevMenuStore.swift; sourceTree = "<group>"; };
 		7923E816AE4B4385E80DC8CD /* SessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStore.swift; sourceTree = "<group>"; };
+		7BD700D639ACB1CC746F9CD5 /* GoogleCalendarContracts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleCalendarContracts.swift; sourceTree = "<group>"; };
 		7E67AD0D1427885945F07FA5 /* DevMenuStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevMenuStoreTests.swift; sourceTree = "<group>"; };
 		8058FB6EF8DADD2D03BFB540 /* APIClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClientTests.swift; sourceTree = "<group>"; };
 		8E9DF5B64ED1A1403037417A /* TokensView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokensView.swift; sourceTree = "<group>"; };
@@ -96,7 +102,7 @@
 		BAEDE030DC0AF669AC9863AC /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		BE2CBDFB430A9DCD2D034AC5 /* TokenSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokenSettingsView.swift; sourceTree = "<group>"; };
 		C6E568308D3FCB831201F35B /* OAuthService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OAuthService.swift; sourceTree = "<group>"; };
-		C73BA0483F5AF21ACE5FE9AA /* SnipNative.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SnipNative.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		C73BA0483F5AF21ACE5FE9AA /* SnipNativeTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SnipNativeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		CC6FC040CF4CF7F4194F0C76 /* AuthView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthView.swift; sourceTree = "<group>"; };
 		D3CDCEC84779CB4EF43339D4 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
 		D4DCB995227DB3A154D407F5 /* DateDecodingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DateDecodingTests.swift; sourceTree = "<group>"; };
@@ -119,6 +125,16 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		05354FB2F9F56CD081EB3BFB /* Contracts */ = {
+			isa = PBXGroup;
+			children = (
+				0ACD5A066B4902D2541B9597 /* GmailContracts.swift */,
+				7BD700D639ACB1CC746F9CD5 /* GoogleCalendarContracts.swift */,
+				130170C7FD63ADD07768DC11 /* RemindersContracts.swift */,
+			);
+			path = Contracts;
+			sourceTree = "<group>";
+		};
 		147D8C1DFC2F23DDD3257B6A /* Activity */ = {
 			isa = PBXGroup;
 			children = (
@@ -188,7 +204,7 @@
 			isa = PBXGroup;
 			children = (
 				5474EF980A724A4145B5E92C /* SnipNative.app */,
-				C73BA0483F5AF21ACE5FE9AA /* SnipNative.xctest */,
+				C73BA0483F5AF21ACE5FE9AA /* SnipNativeTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -208,6 +224,14 @@
 				52133D8D2EC0D53C674003F6 /* DTOs.swift */,
 			);
 			path = Models;
+			sourceTree = "<group>";
+		};
+		4AF325782B9C1C75AF5B02C4 /* Generated */ = {
+			isa = PBXGroup;
+			children = (
+				05354FB2F9F56CD081EB3BFB /* Contracts */,
+			);
+			path = Generated;
 			sourceTree = "<group>";
 		};
 		4C09F45040010CD8FC56CE7C /* Storage */ = {
@@ -289,6 +313,7 @@
 		9062621E535DE49D50893066 /* Core */ = {
 			isa = PBXGroup;
 			children = (
+				4AF325782B9C1C75AF5B02C4 /* Generated */,
 				44A42422A26BB8287DCB0ABC /* Models */,
 				BA206C52B43E0923B7BC012D /* Networking */,
 				AE31D08C91AEC12388708CD0 /* Session */,
@@ -297,13 +322,13 @@
 			path = Core;
 			sourceTree = "<group>";
 		};
-			A3705A96A5CC6286FBFEA8CC /* DevTools */ = {
-				isa = PBXGroup;
-				children = (
-					AAB7D52E9D304D4FA9E2B7C2 /* AppleRemindersTestingView.swift */,
-					31A74EED3258492174A65F63 /* DevMenuAction.swift */,
-					0DDC2E3B8E1A9E50C72C4092 /* DevMenuRunner.swift */,
-					6932609BC7B426752B6DA2B5 /* DevMenuStore.swift */,
+		A3705A96A5CC6286FBFEA8CC /* DevTools */ = {
+			isa = PBXGroup;
+			children = (
+				2E0ADE579CB902FDC2B54951 /* AppleRemindersTestingView.swift */,
+				31A74EED3258492174A65F63 /* DevMenuAction.swift */,
+				0DDC2E3B8E1A9E50C72C4092 /* DevMenuRunner.swift */,
+				6932609BC7B426752B6DA2B5 /* DevMenuStore.swift */,
 				0C99E928204E3F7834101724 /* DevMenuView.swift */,
 				FDE5BFFC3EBC250938E031F1 /* DevMenuVisibility.swift */,
 			);
@@ -408,7 +433,7 @@
 			packageProductDependencies = (
 			);
 			productName = SnipNativeTests;
-			productReference = C73BA0483F5AF21ACE5FE9AA /* SnipNative.xctest */;
+			productReference = C73BA0483F5AF21ACE5FE9AA /* SnipNativeTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
@@ -421,6 +446,7 @@
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
 					AD8B837C8BE9DC14409AEFDC = {
+						DevelopmentTeam = "";
 						ProvisioningStyle = Automatic;
 					};
 					DB0176E5C715985250F1F806 = {
@@ -442,6 +468,7 @@
 			packageReferences = (
 				C4698C7C7039C98EDE3AC539 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */,
 			);
+			preferredProjectObjectVersion = 77;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
@@ -476,17 +503,17 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-			E08B5C2AE2BA4341FB79A37D /* Sources */ = {
-				isa = PBXSourcesBuildPhase;
-				buildActionMask = 2147483647;
-				files = (
-					AA31F26A8B4C4F73A0E1D9F1 /* AppleRemindersTestingView.swift in Sources */,
-					D5D38402A08E692308071469 /* APIClient.swift in Sources */,
+		E08B5C2AE2BA4341FB79A37D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D5D38402A08E692308071469 /* APIClient.swift in Sources */,
 				550409F765F8404E96F4F83E /* APIError.swift in Sources */,
 				BDFF9FC7472C2E29A4E7ADDF /* ActivityView.swift in Sources */,
 				E5CCC4BED0461B68755D7799 /* AgentsAccessCollectionView.swift in Sources */,
 				FE2B1BB922547F0463089385 /* AppConfig.swift in Sources */,
 				7F72647E5E647DD1B85C08C6 /* AppRoute.swift in Sources */,
+				C68DBBB2B4CE5FB3EACA5E14 /* AppleRemindersTestingView.swift in Sources */,
 				C92F6A17A69F7243D3ECC14E /* ApprovalsView.swift in Sources */,
 				CE6967BD613F7080AFD9AEE0 /* AuthService.swift in Sources */,
 				68EC72C62C556D84598E3862 /* AuthView.swift in Sources */,
@@ -499,6 +526,8 @@
 				911BA7DEE254E0171194213E /* DevMenuStore.swift in Sources */,
 				33DF5F26A281C624068336BE /* DevMenuView.swift in Sources */,
 				AD57F5645357AF1242392939 /* DevMenuVisibility.swift in Sources */,
+				1DB7D9748F8BF3CB7A7BACB5 /* GmailContracts.swift in Sources */,
+				D4EE70D9EECA3DEDEB2940EF /* GoogleCalendarContracts.swift in Sources */,
 				B30234A7E51E7EC97CC85771 /* GoogleSignInProvider.swift in Sources */,
 				E6C5733082DE384FE4EDC425 /* HomeView.swift in Sources */,
 				506D36D70CA5AE345ACC67F7 /* KeychainStore.swift in Sources */,
@@ -506,6 +535,7 @@
 				93E5F686C0D74988B443773A /* OAuthService.swift in Sources */,
 				9E1573ECF0EA885D67135582 /* ProfileView.swift in Sources */,
 				8935DE49CBCD0CDE46C4DE4B /* PushService.swift in Sources */,
+				3394C52EE95696F7D03E598F /* RemindersContracts.swift in Sources */,
 				D7E6A62B679B6E3C8D71ED66 /* RootView.swift in Sources */,
 				BDC3233DEA5C86B42D9ADAA3 /* SessionStore.swift in Sources */,
 				DE55CAE66C435DD8EF1F8AC6 /* SnipNativeApp.swift in Sources */,
@@ -533,7 +563,6 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Sources/App/SnipNative.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = 6M3V5JF982;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Sources/App/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Snip;
@@ -653,7 +682,6 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Sources/App/SnipNative.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = 6M3V5JF982;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Sources/App/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Snip;

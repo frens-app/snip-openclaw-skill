@@ -143,6 +143,7 @@ struct ApprovalRequestDTO: Decodable, Identifiable {
     let method: String?
     let requestUrl: String?
     let requestBody: JSONValue?
+    let endpointContractKey: String?
     let agentToken: AgentTokenSummaryDTO?
   }
 
@@ -157,6 +158,7 @@ struct ApprovalRequestDTO: Decodable, Identifiable {
   let requesterLabel: String?
   let requestBodyPretty: String?
   let requestBodyValue: JSONValue?
+  let endpointContractKey: String?
   let permissionSummary: String
   let isAppleRemindersIOSRequest: Bool
   let canApproveOnThisDevice: Bool
@@ -169,6 +171,7 @@ struct ApprovalRequestDTO: Decodable, Identifiable {
     case method
     case createdAt
     case actionSummary
+    case endpointContractKey
     case proxiedRequest
     case canApproveOnThisDevice
     case approvalUnavailableReason
@@ -193,6 +196,8 @@ struct ApprovalRequestDTO: Decodable, Identifiable {
     requestBodyPretty = proxiedRequest?.requestBody?.prettyPrinted
     requesterLabel = proxiedRequest?.agentToken?.label
     requestingApiHost = URL(string: proxiedRequest?.requestUrl ?? "")?.host
+    endpointContractKey = try container.decodeIfPresent(String.self, forKey: .endpointContractKey)
+      ?? proxiedRequest?.endpointContractKey
     endpoint = try container.decodeIfPresent(String.self, forKey: .endpoint)
       ?? requestUrl
       ?? actionSummary
@@ -206,7 +211,8 @@ struct ApprovalRequestDTO: Decodable, Identifiable {
     }
 
     let urlSource = requestUrl ?? endpoint
-    isAppleRemindersIOSRequest = urlSource.hasPrefix("/reminders")
+    isAppleRemindersIOSRequest =
+      (endpointContractKey?.hasPrefix("apple-reminders:") ?? false) || urlSource.hasPrefix("/reminders")
   }
 }
 

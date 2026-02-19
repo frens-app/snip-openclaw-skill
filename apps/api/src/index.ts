@@ -10,6 +10,7 @@ import tokenRoutes from "./routes/tokens/index.js"
 import permissionRoutes from "./routes/permissions/index.js"
 import approvalRoutes from "./routes/approvals/index.js"
 import proxyRoutes from "./routes/proxy/index.js"
+import proxyV2Routes from "./routes/proxy-v2/index.js"
 import activityRoutes from "./routes/activity/index.js"
 import publicRoutes from "./routes/public/index.js"
 
@@ -34,6 +35,7 @@ export function buildServer() {
   app.register(approvalRoutes, { prefix: "/approvals" })
   app.register(activityRoutes, { prefix: "/activity" })
   app.register(proxyRoutes, { prefix: "/v1/proxy-requests" })
+  app.register(proxyV2Routes, { prefix: "/v2/proxy-requests" })
   app.register(publicRoutes, { prefix: "/public" })
 
   return app

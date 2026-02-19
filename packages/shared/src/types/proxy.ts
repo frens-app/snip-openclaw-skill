@@ -58,10 +58,14 @@ export interface AgentPermissionsResponse {
     apiName: string
     apiSlug: string
     endpointSlug: string
+    endpointContractKey?: string
     endpointDescription: string | null
     httpMethod: string | null
     method?: string | null
     approvalMode: ApprovalMode
     permissionExpiresAt: string | null
+    requestBodySchemaId?: string | null
+    querySchemaId?: string | null
+    responseSchemaId?: string
   }[]
 }

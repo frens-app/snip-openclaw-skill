@@ -9,6 +9,7 @@ import type {
   ProxyResult,
   ProxySubmitResponse
 } from "@snip/shared"
+import { ENDPOINT_CONTRACT_METADATA_BY_KEY } from "@snip/api-contracts"
 import { createApprovalRequest, waitForApproval } from "./approval.service.js"
 import { matchesPath } from "../lib/endpointMatcher.js"
 import { encryptionService } from "./encryption.service.js"
@@ -1448,15 +1449,24 @@ export async function getAgentPermissions(
     agentLabel: token.label,
     platform: token.platform,
     tokenExpiresAt: token.expiresAt?.toISOString() ?? null,
-    permissions: token.permissions.map((permission) => ({
-      apiName: permission.endpoint.api.name,
-      apiSlug: permission.endpoint.api.slug,
-      endpointSlug: permission.endpoint.slug,
-      endpointDescription: permission.endpoint.description,
-      httpMethod: permission.endpoint.httpMethod ?? null,
-      method: permission.endpoint.httpMethod ?? "ACTION",
-      approvalMode: permission.approvalMode as ApprovalMode,
-      permissionExpiresAt: permission.expiresAt?.toISOString() ?? null
-    }))
+    permissions: token.permissions.map((permission) => {
+      const endpointContractKey = `${permission.endpoint.api.slug}:${permission.endpoint.slug}`
+      const contract = ENDPOINT_CONTRACT_METADATA_BY_KEY.get(endpointContractKey)
+
+      return {
+        apiName: permission.endpoint.api.name,
+        apiSlug: permission.endpoint.api.slug,
+        endpointSlug: permission.endpoint.slug,
+        endpointContractKey,
+        endpointDescription: permission.endpoint.description,
+        httpMethod: permission.endpoint.httpMethod ?? null,
+        method: permission.endpoint.httpMethod ?? "ACTION",
+        approvalMode: permission.approvalMode as ApprovalMode,
+        permissionExpiresAt: permission.expiresAt?.toISOString() ?? null,
+        ...(contract?.requestBodySchemaId !== undefined ? { requestBodySchemaId: contract.requestBodySchemaId } : {}),
+        ...(contract?.querySchemaId !== undefined ? { querySchemaId: contract.querySchemaId } : {}),
+        ...(contract?.responseSchemaId ? { responseSchemaId: contract.responseSchemaId } : {})
+      }
+    })
   }
 }

@@ -1,7 +1,7 @@
-import { fetchLlmDocs } from "../../lib/docs"
+import { fetchLlmDocsV2 } from "../../lib/docs"
 
 export default async function ReferencePage() {
-  const docs = await fetchLlmDocs()
+  const docs = await fetchLlmDocsV2()
 
   return (
     <main className="container">
@@ -14,7 +14,7 @@ export default async function ReferencePage() {
       </section>
 
       <section className="card" style={{ marginBottom: 12 }}>
-        <h2 style={{ marginTop: 0 }}>Core Endpoints</h2>
+        <h2 style={{ marginTop: 0 }}>Core Endpoints (v2)</h2>
         <p className="code">
           {docs.endpoints.proxySubmit.method} {docs.endpoints.proxySubmit.path}
         </p>
@@ -23,6 +23,25 @@ export default async function ReferencePage() {
         </p>
         <p className="code">
           {docs.endpoints.permissions.method} {docs.endpoints.permissions.path}
+        </p>
+        <p className="code">
+          {docs.endpoints.openApi.method} {docs.endpoints.openApi.path}
+        </p>
+      </section>
+
+      <section className="card" style={{ marginBottom: 12 }}>
+        <h2 style={{ marginTop: 0 }}>Schema References</h2>
+        <p className="code">
+          Proxy submit request: {docs.endpoints.proxySubmit.requestSchemaId}
+        </p>
+        <p className="code">
+          Proxy submit response: {docs.endpoints.proxySubmit.responseSchemaId}
+        </p>
+        <p className="code">
+          Proxy poll response: {docs.endpoints.proxyResult.responseSchemaId}
+        </p>
+        <p className="code">
+          Permissions response: {docs.endpoints.permissions.responseSchemaId}
         </p>
       </section>
 
@@ -36,9 +55,6 @@ export default async function ReferencePage() {
             <li key={note}>{note}</li>
           ))}
         </ul>
-        <p>
-          Result codes: <span className="muted">{docs.behaviors.resultCodes.join(", ")}</span>
-        </p>
       </section>
 
       <section className="card">
@@ -54,12 +70,16 @@ export default async function ReferencePage() {
                 {api.endpoints.map((endpoint) => (
                   <div key={`${api.apiSlug}-${endpoint.endpointSlug}`} className="code">
                     <div>
-                      <strong>{endpoint.httpMethod ?? endpoint.method ?? "ACTION"}</strong> {endpoint.pathPattern}
+                      <strong>{endpoint.httpMethod}</strong> {endpoint.pathPattern}
                     </div>
-                    <div>{endpoint.endpointSlug}</div>
+                    <div>{endpoint.endpointContractKey}</div>
                     <div>
-                      {(endpoint.operationType ?? endpoint.dangerLevel)} · {endpoint.defaultApprovalMode}
+                      {endpoint.operationType} · {endpoint.defaultApprovalMode}
                     </div>
+                    <div>
+                      reqBody={endpoint.requestBodySchemaId ?? "none"} query={endpoint.querySchemaId ?? "none"}
+                    </div>
+                    <div>response={endpoint.responseSchemaId}</div>
                   </div>
                 ))}
               </div>
