@@ -69,12 +69,23 @@ struct HomeView: View {
     }
     .task {
       await loadHomeData()
+      if let pendingRoute = sessionStore.pendingPushRoute {
+        await openApprovalFromPush(route: pendingRoute)
+      }
     }
     .refreshable {
       await loadHomeData()
     }
     .sheet(item: $selectedApproval) { approval in
       approvalSheet(for: approval)
+    }
+    .onChange(of: sessionStore.pendingPushRoute?.requestId) { _, _ in
+      guard let pendingRoute = sessionStore.pendingPushRoute else {
+        return
+      }
+      Task { @MainActor in
+        await openApprovalFromPush(route: pendingRoute)
+      }
     }
     .onChange(of: selectedApproval?.id) { _, _ in
       isRequestBodyExpanded = false
@@ -184,6 +195,12 @@ struct HomeView: View {
           .font(.caption)
           .foregroundStyle(.secondary)
 
+        if approval.status != "PENDING" {
+          Text("Status: \(approvalStatusLabel(approval.status))")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.secondary)
+        }
+
         if let requestBody = approval.requestBodyPretty {
           Button {
             withAnimation(.easeInOut(duration: 0.2)) {
@@ -227,44 +244,76 @@ struct HomeView: View {
           .foregroundStyle(.red)
       }
 
-      HStack(spacing: 12) {
+      if approval.status != "PENDING" {
         Button {
-          Task {
-            await respond(to: approval, decision: .denied)
-          }
+          selectedApproval = nil
         } label: {
-          Text("Decline")
+          Text("Close")
             .font(.headline.weight(.bold))
             .frame(maxWidth: .infinity)
             .padding(.vertical, 15)
         }
-        .foregroundStyle(Color(red: 0.40, green: 0.44, blue: 0.52))
-        .background(Color(.systemGray5))
+        .foregroundStyle(.white)
+        .background(Color(red: 0.10, green: 0.41, blue: 0.95))
         .clipShape(Capsule())
-        .disabled(isSubmittingApprovalDecision)
+        .padding(.top, 2)
+      } else if !approval.canApproveOnThisDevice {
+        Text(approval.approvalUnavailableReason ?? "This request cannot be approved on this device.")
+          .font(.footnote.weight(.semibold))
+          .foregroundStyle(.secondary)
 
         Button {
-          Task {
-            await respond(to: approval, decision: .approved)
-          }
+          selectedApproval = nil
         } label: {
-          if isSubmittingApprovalDecision {
-            ProgressView()
-              .frame(maxWidth: .infinity)
-              .padding(.vertical, 15)
-          } else {
-            Text("Approve")
-              .font(.headline.weight(.bold))
-              .frame(maxWidth: .infinity)
-              .padding(.vertical, 15)
-          }
+          Text("Close")
+            .font(.headline.weight(.bold))
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 15)
         }
         .foregroundStyle(.white)
         .background(Color(red: 0.10, green: 0.41, blue: 0.95))
         .clipShape(Capsule())
-        .disabled(isSubmittingApprovalDecision)
+        .padding(.top, 2)
+      } else {
+        HStack(spacing: 12) {
+          Button {
+            Task {
+              await respond(to: approval, decision: .denied)
+            }
+          } label: {
+            Text("Decline")
+              .font(.headline.weight(.bold))
+              .frame(maxWidth: .infinity)
+              .padding(.vertical, 15)
+          }
+          .foregroundStyle(Color(red: 0.40, green: 0.44, blue: 0.52))
+          .background(Color(.systemGray5))
+          .clipShape(Capsule())
+          .disabled(isSubmittingApprovalDecision)
+
+          Button {
+            Task {
+              await respond(to: approval, decision: .approved)
+            }
+          } label: {
+            if isSubmittingApprovalDecision {
+              ProgressView()
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 15)
+            } else {
+              Text("Approve")
+                .font(.headline.weight(.bold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 15)
+            }
+          }
+          .foregroundStyle(.white)
+          .background(Color(red: 0.10, green: 0.41, blue: 0.95))
+          .clipShape(Capsule())
+          .disabled(isSubmittingApprovalDecision)
+        }
+        .padding(.top, 2)
       }
-      .padding(.top, 2)
 
       Spacer(minLength: 0)
     }
@@ -449,6 +498,11 @@ struct HomeView: View {
     approvalDecisionError = nil
     defer { isSubmittingApprovalDecision = false }
 
+    if decision == .approved && !approval.canApproveOnThisDevice {
+      approvalDecisionError = approval.approvalUnavailableReason ?? "This request cannot be approved on this device."
+      return
+    }
+
     struct ApprovalDecisionPayload: Encodable {
       let decision: String
     }
@@ -597,6 +651,45 @@ struct HomeView: View {
       return "U"
     }
     return String(first).uppercased()
+  }
+
+  private func approvalStatusLabel(_ status: String) -> String {
+    switch status {
+    case "APPROVED":
+      return "Approved"
+    case "DENIED":
+      return "Denied"
+    case "EXPIRED":
+      return "Expired"
+    default:
+      return status.capitalized
+    }
+  }
+
+  @MainActor
+  private func openApprovalFromPush(route: PushNotificationRoute) async {
+    sessionStore.clearPendingPushRoute()
+    approvalDecisionError = nil
+    isRequestBodyExpanded = false
+
+    do {
+      let client = APIClient(tokenProvider: sessionStore)
+      let activity: ActivityItemDTO = try await client.request("activity/\(route.requestId)")
+      let approvalId = route.approvalRequestId ?? activity.approvalRequest?.id
+
+      guard let approvalId else {
+        return
+      }
+
+      let approval: ApprovalRequestDTO = try await client.request("approvals/\(approvalId)")
+      selectedApproval = approval
+
+      if approval.status == "PENDING" && !pendingApprovals.contains(where: { $0.id == approval.id }) {
+        pendingApprovals.insert(approval, at: 0)
+      }
+    } catch {
+      approvalDecisionError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+    }
   }
 }
 

@@ -13,6 +13,7 @@ import { createApprovalRequest, waitForApproval } from "./approval.service.js"
 import { matchesPath } from "../lib/endpointMatcher.js"
 import { encryptionService } from "./encryption.service.js"
 import { googleAuthManager } from "./google-auth.service.js"
+import { resolveServiceName, sendAutoProxyInfoNotification } from "./proxy-notification.service.js"
 
 const DEFAULT_POLL_TIMEOUT_SECONDS = 90
 const DEFAULT_POLL_TIMEOUT_MS = DEFAULT_POLL_TIMEOUT_SECONDS * 1000
@@ -783,6 +784,16 @@ export async function processProxyRequest(
     data: createData
   })
 
+  if (permission.approvalMode === "AUTO") {
+    await sendAutoProxyInfoNotification({
+      userId: agentToken.userId,
+      requestId: proxiedRequest.id,
+      agentLabel: agentToken.label,
+      action: permission.endpoint.slug,
+      serviceName: resolveServiceName(permission.endpoint.api.name, endpointPath)
+    })
+  }
+
   if (permission.approvalMode === "MANUAL") {
     const actionSummary = buildActionSummary(httpMethod, endpointPath, request.body)
 
@@ -792,7 +803,8 @@ export async function processProxyRequest(
         userId: agentToken.userId,
         agentLabel: agentToken.label,
         endpointSlug: permission.endpoint.slug,
-        actionSummary
+        actionSummary,
+        serviceName: resolveServiceName(permission.endpoint.api.name, endpointPath)
       })
 
       const approvalStatus = await waitForApproval(approval.id)
@@ -1288,6 +1300,7 @@ export async function createProxyRequest(
         agentLabel: agentToken.label,
         endpointSlug: permission.endpoint.slug,
         actionSummary,
+        serviceName: resolveServiceName(permission.endpoint.api.name, endpointPath),
         timeoutMs: DEFAULT_POLL_TIMEOUT_MS
       })
     } catch {
@@ -1314,6 +1327,16 @@ export async function createProxyRequest(
         status: "PENDING"
       })
     }
+  }
+
+  if (permission.approvalMode === "AUTO") {
+    await sendAutoProxyInfoNotification({
+      userId: agentToken.userId,
+      requestId: proxiedRequest.id,
+      agentLabel: agentToken.label,
+      action: permission.endpoint.slug,
+      serviceName: resolveServiceName(permission.endpoint.api.name, endpointPath)
+    })
   }
 
   if (executionLocation === "IOS_DEVICE") {

@@ -1,5 +1,5 @@
 import { prisma, ApprovalStatus } from "@snip/db"
-import { sendPushNotifications } from "./push.service.js"
+import { sendManualProxyApprovalNotification } from "./proxy-notification.service.js"
 
 const DEFAULT_TIMEOUT_MS = 90_000
 const POLL_INTERVAL_MS = 500
@@ -10,6 +10,7 @@ export interface CreateApprovalInput {
   agentLabel: string
   endpointSlug: string
   actionSummary: string
+  serviceName: string
   timeoutMs?: number
 }
 
@@ -27,31 +28,15 @@ export async function createApprovalRequest(input: CreateApprovalInput) {
     }
   })
 
-  const userDevices = await prisma.userDevice.findMany({
-    where: {
-      userId: input.userId,
-      pushToken: {
-        not: null
-      }
-    }
+  await sendManualProxyApprovalNotification({
+    userId: input.userId,
+    requestId: input.proxiedRequestId,
+    approvalRequestId: approvalRequest.id,
+    agentLabel: input.agentLabel,
+    action: input.endpointSlug,
+    actionSummary: input.actionSummary,
+    serviceName: input.serviceName
   })
-
-  await sendPushNotifications(
-    userDevices
-      .filter((device): device is typeof device & { pushToken: string } => Boolean(device.pushToken))
-      .map((device) => ({
-        to: device.pushToken,
-        title: `${input.agentLabel} requests approval`,
-        body: input.actionSummary,
-        data: {
-          type: "approval_request" as const,
-          approvalRequestId: approvalRequest.id,
-          action: input.endpointSlug,
-          agent: input.agentLabel,
-          summary: input.actionSummary
-        }
-      }))
-  )
 
   return approvalRequest
 }

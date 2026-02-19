@@ -159,6 +159,8 @@ struct ApprovalRequestDTO: Decodable, Identifiable {
   let requestBodyValue: JSONValue?
   let permissionSummary: String
   let isAppleRemindersIOSRequest: Bool
+  let canApproveOnThisDevice: Bool
+  let approvalUnavailableReason: String?
 
   private enum CodingKeys: String, CodingKey {
     case id
@@ -168,6 +170,8 @@ struct ApprovalRequestDTO: Decodable, Identifiable {
     case createdAt
     case actionSummary
     case proxiedRequest
+    case canApproveOnThisDevice
+    case approvalUnavailableReason
   }
 
   init(from decoder: Decoder) throws {
@@ -177,6 +181,8 @@ struct ApprovalRequestDTO: Decodable, Identifiable {
     status = try container.decode(String.self, forKey: .status)
     createdAt = try container.decode(Date.self, forKey: .createdAt)
     actionSummary = try container.decodeIfPresent(String.self, forKey: .actionSummary)
+    canApproveOnThisDevice = try container.decodeIfPresent(Bool.self, forKey: .canApproveOnThisDevice) ?? true
+    approvalUnavailableReason = try container.decodeIfPresent(String.self, forKey: .approvalUnavailableReason)
 
     let proxiedRequest = try container.decodeIfPresent(ProxiedRequestSummaryDTO.self, forKey: .proxiedRequest)
     method = (try container.decodeIfPresent(String.self, forKey: .method)
@@ -306,6 +312,13 @@ struct ActivityItemDTO: Codable, Identifiable {
     let platform: String?
   }
 
+  struct ApprovalSummaryDTO: Codable {
+    let id: String
+    let status: String
+    let respondedAt: Date?
+    let expiresAt: Date
+  }
+
   let id: String
   let requestUrl: String?
   let method: String?
@@ -313,6 +326,7 @@ struct ActivityItemDTO: Codable, Identifiable {
   let statusCode: Int?
   let createdAt: Date
   let agentToken: AgentTokenSummaryDTO
+  let approvalRequest: ApprovalSummaryDTO?
 }
 
 struct ProxyRequest: Codable {

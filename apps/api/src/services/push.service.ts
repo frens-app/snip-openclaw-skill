@@ -1,13 +1,28 @@
 import { connect as connectHttp2 } from "node:http2"
 import { importPKCS8, SignJWT } from "jose"
-import type { ApprovalPushData } from "@snip/shared"
+import { prisma } from "@snip/db"
+import type { PushData } from "@snip/shared"
 import { config } from "../config.js"
 
 interface PushMessage {
   to: string
   title: string
   body: string
-  data: ApprovalPushData
+  data: PushData
+}
+
+class ApnsRequestError extends Error {
+  status: number
+  reason: string | null
+  deviceToken: string
+
+  constructor(input: { status: number; reason: string | null; deviceToken: string; responseBody: string }) {
+    super(`APNS request failed (${input.status}): ${input.responseBody}`)
+    this.name = "ApnsRequestError"
+    this.status = input.status
+    this.reason = input.reason
+    this.deviceToken = input.deviceToken
+  }
 }
 
 let cachedApnsJwt: { token: string; expiresAt: number } | null = null
@@ -99,7 +114,22 @@ async function sendApnsMessage(message: PushMessage): Promise<void> {
         return
       }
 
-      reject(new Error(`APNS request failed (${responseStatus}): ${responseBody}`))
+      let reason: string | null = null
+      try {
+        const parsed = JSON.parse(responseBody) as { reason?: string }
+        reason = parsed.reason ?? null
+      } catch {
+        reason = null
+      }
+
+      reject(
+        new ApnsRequestError({
+          status: responseStatus,
+          reason,
+          deviceToken: message.to,
+          responseBody
+        })
+      )
     })
 
     req.on("error", (error) => {
@@ -111,24 +141,58 @@ async function sendApnsMessage(message: PushMessage): Promise<void> {
   })
 }
 
+function shouldDeactivateApnsToken(status: number, reason: string | null): boolean {
+  if (status === 410) {
+    return true
+  }
+
+  return reason === "BadDeviceToken" || reason === "Unregistered" || reason === "DeviceTokenNotForTopic"
+}
+
 export async function sendPushNotifications(messages: PushMessage[]): Promise<void> {
   if (!messages.length) {
     return
   }
 
   const failures: string[] = []
+  const tokensToDeactivate = new Set<string>()
 
   await Promise.all(
     messages.map(async (message) => {
       try {
         await sendApnsMessage(message)
       } catch (error) {
+        if (error instanceof ApnsRequestError) {
+          failures.push(`${error.deviceToken}:${error.reason ?? "unknown_apns_error"}`)
+          if (shouldDeactivateApnsToken(error.status, error.reason)) {
+            tokensToDeactivate.add(error.deviceToken)
+          }
+          return
+        }
         failures.push(error instanceof Error ? error.message : "unknown_apns_error")
       }
     })
   )
 
+  if (tokensToDeactivate.size) {
+    await prisma.userDevice.updateMany({
+      where: {
+        pushToken: {
+          in: Array.from(tokensToDeactivate)
+        }
+      },
+      data: {
+        pushProvider: null,
+        pushToken: null,
+        pushTokenUpdatedAt: null
+      }
+    })
+  }
+
   if (failures.length) {
-    throw new Error(`Failed to send APNS notifications: ${failures.join("; ")}`)
+    console.warn("[push] APNS delivery failures", {
+      failureCount: failures.length,
+      failures
+    })
   }
 }

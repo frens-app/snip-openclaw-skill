@@ -6,6 +6,8 @@
     "up": "docker compose -f ../../deployments/compose.yml up -d --wait",
     "down": "docker compose -f ../../deployments/compose.yml down --remove-orphans",
     "reset": "docker compose -f ../../deployments/compose.yml down -v --remove-orphans",
-    "docker:logs": "docker compose -f ../../deployments/compose.yml logs -f --tail=100"
+    "docker:logs": "docker compose -f ../../deployments/compose.yml logs -f --tail=100",
+    "proxy": "bash ./proxy.sh",
+    "dev": "yarn proxy"
   }
 }

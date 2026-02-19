@@ -18,7 +18,14 @@ yarn install
 ```
 2. Configure env files:
 - `apps/api/.env` (copy from `.env.example`)
+- `.env.local` at repo root (copy from `.env.local.example` and set local dev values)
 - `apps/ios-native/Config/Debug.xcconfig` (set `API_BASE_URL`, Google client IDs)
+
+Example `.env.local` values for ngrok-backed device testing:
+```env
+DEV_NGROK_DOMAIN=bli.ngrok.dev
+DEV_API_PORT=3001
+```
 3. Start everything from root (recommended):
 ```bash
 yarn dev

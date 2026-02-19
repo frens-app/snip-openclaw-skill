@@ -8,7 +8,7 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "turbo dev --filter=@snip/api --filter=@snip/docs",
+    "dev": "turbo dev --filter=@snip/api --filter=@snip/docs --filter=@snip/infra",
     "build": "turbo build",
     "lint": "turbo lint",
     "db:generate": "turbo db:generate --filter=@snip/db",

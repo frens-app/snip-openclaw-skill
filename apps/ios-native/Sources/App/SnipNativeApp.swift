@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+@preconcurrency import UserNotifications
 
 @main
 struct SnipNativeApp: App {
@@ -19,6 +20,18 @@ struct SnipNativeApp: App {
           Task { @MainActor in
             await registerAPNSToken(token)
           }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .didTapPushNotification)) { notification in
+          guard
+            let userInfo = notification.object as? [AnyHashable: Any],
+            let payload = PushNotificationPayloadParser.parse(userInfo: userInfo)
+          else {
+            return
+          }
+
+          sessionStore.queuePushRoute(
+            PushNotificationRoute(requestId: payload.requestId, approvalRequestId: payload.approvalRequestId)
+          )
         }
         .onChange(of: sessionStore.isAuthenticated) { _, isAuthenticated in
           guard isAuthenticated else {
@@ -118,7 +131,15 @@ private struct UserDeviceHeartbeatPayload: Encodable {
   let pushToken: String?
 }
 
-final class AppDelegate: NSObject, UIApplicationDelegate {
+final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+  func application(
+    _ application: UIApplication,
+    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+  ) -> Bool {
+    UNUserNotificationCenter.current().delegate = self
+    return true
+  }
+
   func application(
     _ application: UIApplication,
     didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
@@ -132,8 +153,46 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
   ) {
     AppLogger.auth.error("APNS device token registration failed: \(error.localizedDescription, privacy: .public)")
   }
+
+  nonisolated func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    willPresent notification: UNNotification,
+    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    completionHandler([.banner, .sound])
+  }
+
+  nonisolated func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    NotificationCenter.default.post(name: .didTapPushNotification, object: response.notification.request.content.userInfo)
+    completionHandler()
+  }
 }
 
 extension Notification.Name {
   static let didRegisterAPNSToken = Notification.Name("didRegisterAPNSToken")
+  static let didTapPushNotification = Notification.Name("didTapPushNotification")
+}
+
+private struct PushNotificationPayload {
+  let requestId: String
+  let approvalRequestId: String?
+}
+
+private enum PushNotificationPayloadParser {
+  static func parse(userInfo: [AnyHashable: Any]) -> PushNotificationPayload? {
+    guard let data = userInfo["data"] as? [AnyHashable: Any] else {
+      return nil
+    }
+
+    guard let requestId = data["requestId"] as? String, !requestId.isEmpty else {
+      return nil
+    }
+
+    let approvalRequestId = data["approvalRequestId"] as? String
+    return PushNotificationPayload(requestId: requestId, approvalRequestId: approvalRequestId)
+  }
 }

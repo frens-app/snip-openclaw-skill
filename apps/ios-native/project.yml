@@ -32,6 +32,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Snip
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: Sources/App/SnipNative.entitlements
     dependencies:
       - package: GoogleSignIn
     scheme:

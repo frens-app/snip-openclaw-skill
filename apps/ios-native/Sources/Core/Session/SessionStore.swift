@@ -11,6 +11,7 @@ final class SessionStore: ObservableObject, TokenProviding {
   @Published private(set) var installId: String = ""
   @Published private(set) var pushTokenHex: String?
   @Published private(set) var user: UserDTO?
+  @Published private(set) var pendingPushRoute: PushNotificationRoute?
 
   private let keychain: KeychainStore
   private let defaults: UserDefaults
@@ -125,6 +126,15 @@ final class SessionStore: ObservableObject, TokenProviding {
     defaults.removeObject(forKey: "session.sessionId")
     defaults.removeObject(forKey: "session.userDeviceId")
     defaults.removeObject(forKey: "session.user")
+    pendingPushRoute = nil
+  }
+
+  func queuePushRoute(_ route: PushNotificationRoute) {
+    pendingPushRoute = route
+  }
+
+  func clearPendingPushRoute() {
+    pendingPushRoute = nil
   }
 
   func accessTokenForRequest() async throws -> String? {
@@ -228,4 +238,9 @@ final class SessionStore: ObservableObject, TokenProviding {
 
     return try decoder.decode(AuthSessionDTO.self, from: data)
   }
+}
+
+struct PushNotificationRoute: Equatable {
+  let requestId: String
+  let approvalRequestId: String?
 }

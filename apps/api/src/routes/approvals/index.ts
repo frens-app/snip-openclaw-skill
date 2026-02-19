@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from "fastify"
-import { prisma, Prisma } from "@snip/db"
+import { DevicePlatform, prisma, Prisma } from "@snip/db"
 import { triggerProxyRequestExecution } from "../../services/proxy.service.js"
+import { getApprovalCapability } from "../../services/approval-capability.service.js"
 
 function withMethodAliasesForApproval(approval: any) {
   const proxiedRequest = approval.proxiedRequest ?? null
@@ -13,6 +14,15 @@ function withMethodAliasesForApproval(approval: any) {
           method: proxiedRequest.httpMethod ?? "ACTION"
         }
       : proxiedRequest
+  }
+}
+
+function withCapabilityMetadata(approval: any, devicePlatform: DevicePlatform | null) {
+  const capability = getApprovalCapability(approval, devicePlatform)
+  return {
+    ...withMethodAliasesForApproval(approval),
+    canApproveOnThisDevice: capability.canApproveOnThisDevice,
+    approvalUnavailableReason: capability.approvalUnavailableReason
   }
 }
 
@@ -35,6 +45,10 @@ const approvalRoutes: FastifyPluginAsync = async (app) => {
 
       const parsedLimit = Number(query.limit ?? 25)
       const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 100) : 25
+      const currentDevice = await prisma.userDevice.findUnique({
+        where: { id: request.authUser.userDeviceId },
+        select: { platform: true }
+      })
       const approvals = await prisma.approvalRequest.findMany({
         where: {
           userId: request.authUser.userId,
@@ -43,7 +57,12 @@ const approvalRoutes: FastifyPluginAsync = async (app) => {
         include: {
           proxiedRequest: {
             include: {
-              agentToken: true
+              agentToken: true,
+              endpoint: {
+                include: {
+                  api: true
+                }
+              }
             }
           }
         },
@@ -62,7 +81,7 @@ const approvalRoutes: FastifyPluginAsync = async (app) => {
       })
 
       return {
-        data: approvals.map((approval) => withMethodAliasesForApproval(approval)),
+        data: approvals.map((approval) => withCapabilityMetadata(approval, currentDevice?.platform ?? null)),
         nextCursor: approvals.length === limit ? approvals.at(-1)?.id ?? null : null
       }
     }
@@ -78,13 +97,23 @@ const approvalRoutes: FastifyPluginAsync = async (app) => {
         return reply.status(401).send({ message: "Unauthorized" })
       }
 
+      const currentDevice = await prisma.userDevice.findUnique({
+        where: { id: request.authUser.userDeviceId },
+        select: { platform: true }
+      })
+
       const { id } = request.params as { id: string }
       const approval = await prisma.approvalRequest.findUnique({
         where: { id },
         include: {
           proxiedRequest: {
             include: {
-              agentToken: true
+              agentToken: true,
+              endpoint: {
+                include: {
+                  api: true
+                }
+              }
             }
           }
         }
@@ -94,7 +123,7 @@ const approvalRoutes: FastifyPluginAsync = async (app) => {
         return reply.status(404).send({ message: "Approval request not found" })
       }
 
-      return withMethodAliasesForApproval(approval)
+      return withCapabilityMetadata(approval, currentDevice?.platform ?? null)
     }
   )
 
@@ -118,7 +147,15 @@ const approvalRoutes: FastifyPluginAsync = async (app) => {
       const approval = await prisma.approvalRequest.findUnique({
         where: { id },
         include: {
-          proxiedRequest: true
+          proxiedRequest: {
+            include: {
+              endpoint: {
+                include: {
+                  api: true
+                }
+              }
+            }
+          }
         }
       })
 
@@ -128,6 +165,18 @@ const approvalRoutes: FastifyPluginAsync = async (app) => {
 
       if (approval.status !== "PENDING") {
         return reply.status(409).send({ message: "Approval request is already resolved" })
+      }
+
+      const currentDevice = await prisma.userDevice.findUnique({
+        where: { id: request.authUser.userDeviceId },
+        select: { platform: true }
+      })
+      const capability = getApprovalCapability(approval, currentDevice?.platform ?? null)
+      if (body.decision === "APPROVED" && !capability.canApproveOnThisDevice) {
+        return reply.status(409).send({
+          message: capability.approvalUnavailableReason ?? "This request cannot be approved on this device",
+          code: "approval_not_available_on_device"
+        })
       }
 
       if (approval.expiresAt <= new Date()) {
@@ -217,7 +266,15 @@ const approvalRoutes: FastifyPluginAsync = async (app) => {
       const approval = await prisma.approvalRequest.findUnique({
         where: { id },
         include: {
-          proxiedRequest: true
+          proxiedRequest: {
+            include: {
+              endpoint: {
+                include: {
+                  api: true
+                }
+              }
+            }
+          }
         }
       })
 
