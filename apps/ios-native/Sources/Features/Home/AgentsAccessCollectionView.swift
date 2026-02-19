@@ -475,7 +475,7 @@ final class ConnectedToolCell: UICollectionViewCell {
   }
 
   func configureConnected(_ model: ConnectedToolCardModel) {
-    gradientLayer.colors = [UIColor.systemTeal.cgColor, UIColor.systemBlue.cgColor]
+    setGradientColors([UIColor.systemTeal.cgColor, UIColor.systemBlue.cgColor])
 
     titleLabel.textColor = .white
     statusLabel.textColor = UIColor.white.withAlphaComponent(0.9)
@@ -499,7 +499,7 @@ final class ConnectedToolCell: UICollectionViewCell {
   }
 
   func configureAvailable(_ model: ConnectedToolCardModel, isConnecting: Bool, onConnect: @escaping () -> Void) {
-    gradientLayer.colors = [UIColor.secondarySystemBackground.cgColor, UIColor.tertiarySystemBackground.cgColor]
+    setGradientColors([UIColor.secondarySystemBackground.cgColor, UIColor.tertiarySystemBackground.cgColor])
 
     titleLabel.textColor = .label
     statusLabel.textColor = .secondaryLabel
@@ -557,6 +557,13 @@ final class ConnectedToolCell: UICollectionViewCell {
       }
     }
     iconTask?.resume()
+  }
+
+  private func setGradientColors(_ colors: [CGColor]) {
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    gradientLayer.colors = colors
+    CATransaction.commit()
   }
 
 }

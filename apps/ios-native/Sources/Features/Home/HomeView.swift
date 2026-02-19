@@ -21,6 +21,9 @@ struct HomeView: View {
   @State private var isLoadingTools = false
   @State private var toolsError: String?
   @State private var connectingToolSlugs: Set<String> = []
+  #if INTERNAL_DEV_MENU
+  @StateObject private var devMenuStore = DevMenuStore()
+  #endif
 
   var body: some View {
     List {
@@ -60,11 +63,30 @@ struct HomeView: View {
     .navigationTitle("Home")
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
-        NavigationLink(value: AppRoute.profile) {
-          ProfileAvatar(label: profileInitial)
+        HStack(spacing: 10) {
+          #if INTERNAL_DEV_MENU
+          if isDevMenuVisible {
+            Button {
+              devMenuStore.setExecutor(makeDevMenuRunner())
+              devMenuStore.present()
+            } label: {
+              Image(systemName: "hammer")
+                .font(.headline.weight(.semibold))
+                .frame(width: 34, height: 34)
+                .background(Color(.secondarySystemBackground))
+                .clipShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Developer menu")
+          }
+          #endif
+
+          NavigationLink(value: AppRoute.profile) {
+            ProfileAvatar(label: profileInitial)
+          }
+          .buttonStyle(.plain)
+          .offset(y: -1)
         }
-        .buttonStyle(.plain)
-        .offset(y: -1)
       }
     }
     .task {
@@ -79,6 +101,11 @@ struct HomeView: View {
     .sheet(item: $selectedApproval) { approval in
       approvalSheet(for: approval)
     }
+    #if INTERNAL_DEV_MENU
+    .sheet(isPresented: $devMenuStore.isPresented) {
+      DevMenuView(store: devMenuStore)
+    }
+    #endif
     .onChange(of: sessionStore.pendingPushRoute?.requestId) { _, _ in
       guard let pendingRoute = sessionStore.pendingPushRoute else {
         return
@@ -652,6 +679,25 @@ struct HomeView: View {
     }
     return String(first).uppercased()
   }
+
+  #if INTERNAL_DEV_MENU
+  private var isDevMenuVisible: Bool {
+    DevMenuVisibility.isVisible(for: DevUserContext(userId: sessionStore.user?.id))
+  }
+
+  private func makeDevMenuRunner() -> DevMenuRunner {
+    DevMenuRunner(
+      sessionStore: sessionStore,
+      apiClientFactory: { APIClient(tokenProvider: sessionStore) },
+      pushServiceFactory: {
+        PushService(
+          apiClient: APIClient(tokenProvider: sessionStore),
+          sessionStore: sessionStore
+        )
+      }
+    )
+  }
+  #endif
 
   private func approvalStatusLabel(_ status: String) -> String {
     switch status {

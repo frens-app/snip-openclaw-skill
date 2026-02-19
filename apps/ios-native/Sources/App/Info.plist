@@ -26,6 +26,8 @@
 	<string>$(GOOGLE_REVERSED_CLIENT_ID)</string>
 	<key>GOOGLE_SERVER_CLIENT_ID</key>
 	<string>$(GOOGLE_SERVER_CLIENT_ID)</string>
+	<key>DEV_MENU_ENABLED</key>
+	<string>$(DEV_MENU_ENABLED)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSRemindersFullAccessUsageDescription</key>
