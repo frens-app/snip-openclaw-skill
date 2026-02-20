@@ -114,6 +114,20 @@ struct HomeView: View {
         await openApprovalFromPush(route: pendingRoute)
       }
     }
+    .onReceive(NotificationCenter.default.publisher(for: .didReceiveForegroundPushNotification)) { notification in
+      guard
+        let userInfo = notification.object as? [AnyHashable: Any],
+        let data = userInfo["data"] as? [AnyHashable: Any],
+        let type = data["type"] as? String,
+        type == "proxy_request_approval"
+      else {
+        return
+      }
+
+      Task { @MainActor in
+        await loadPendingApprovals()
+      }
+    }
     .onChange(of: selectedApproval?.id) { _, _ in
       isRequestBodyExpanded = false
     }

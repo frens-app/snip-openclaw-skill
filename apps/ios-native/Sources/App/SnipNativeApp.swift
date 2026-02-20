@@ -159,6 +159,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     willPresent notification: UNNotification,
     withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
+    NotificationCenter.default.post(
+      name: .didReceiveForegroundPushNotification,
+      object: notification.request.content.userInfo
+    )
     completionHandler([.banner, .sound])
   }
 
@@ -175,6 +179,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 extension Notification.Name {
   static let didRegisterAPNSToken = Notification.Name("didRegisterAPNSToken")
   static let didTapPushNotification = Notification.Name("didTapPushNotification")
+  static let didReceiveForegroundPushNotification = Notification.Name("didReceiveForegroundPushNotification")
 }
 
 private struct PushNotificationPayload {
