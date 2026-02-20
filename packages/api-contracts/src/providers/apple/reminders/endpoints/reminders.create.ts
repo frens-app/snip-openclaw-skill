@@ -2,7 +2,6 @@ import { z } from "zod"
 import { ReminderPrioritySchema } from "../../../../common/enums.js"
 import { ReminderSchema } from "../types/reminder.js"
 import { defineEndpoint } from "../../../../registry/defineEndpoint.js"
-import { remindersCreateMetadataDefinition } from "../metadata.js"
 
 const requestBodySchema = z
   .object({
@@ -17,7 +16,17 @@ const requestBodySchema = z
 const responseSchema = ReminderSchema
 
 export const remindersCreateContract = defineEndpoint({
-  ...remindersCreateMetadataDefinition,
+  apiSlug: "apple-reminders",
+  apiName: "Apple Reminders",
+  endpointSlug: "reminders.create",
+  httpMethod: "POST",
+  pathPattern: "/reminders",
+  description: "Create a reminder",
+  operationType: "WRITE",
+  defaultApprovalMode: "MANUAL",
+  validApprovalModes: ["MANUAL", "BLOCK"],
+  executionLocation: "IOS_DEVICE",
+  authorityMode: "DEVICE_PERMISSION",
   requestBodySchema,
   responseSchema,
 })

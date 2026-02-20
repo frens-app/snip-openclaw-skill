@@ -1,7 +1,6 @@
 import { z } from "zod"
 import { GoogleCalendarEventSchema } from "../types/event.js"
 import { defineEndpoint } from "../../../../registry/defineEndpoint.js"
-import { eventsListMetadataDefinition } from "../metadata.js"
 
 const querySchema = z
   .object({
@@ -95,7 +94,17 @@ const responseSchema = z
   .passthrough()
 
 export const eventsListContract = defineEndpoint({
-  ...eventsListMetadataDefinition,
+  apiSlug: "google-calendar",
+  apiName: "Google Calendar",
+  endpointSlug: "events.list",
+  httpMethod: "GET",
+  pathPattern: "/calendar/v3/calendars/{calendarId}/events",
+  description: "List calendar events",
+  operationType: "READ",
+  defaultApprovalMode: "AUTO",
+  validApprovalModes: ["AUTO", "MANUAL", "BLOCK"],
+  executionLocation: "SERVER_PROVIDER",
+  authorityMode: "OAUTH2",
   querySchema,
   responseSchema,
   pathParamsSchema

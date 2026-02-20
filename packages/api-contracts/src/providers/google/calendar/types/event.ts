@@ -1,12 +1,14 @@
 import { z } from "zod"
 
-export const GoogleCalendarEventDateTimeSchema = z
+const GoogleCalendarEventDateTimeBaseSchema = z
   .object({
     date: z.string().optional(),
     dateTime: z.string().optional(),
     timeZone: z.string().optional()
   })
-  .strict()
+
+export const GoogleCalendarEventDateTimeInputSchema = GoogleCalendarEventDateTimeBaseSchema.strict()
+export const GoogleCalendarEventDateTimeSchema = GoogleCalendarEventDateTimeBaseSchema.passthrough()
 
 export const GoogleCalendarEventSchema = z
   .object({

@@ -1,5 +1,5 @@
-import { ENDPOINT_CONTRACT_METADATA } from "./endpointMetadata.js"
-import type { EndpointContractMetadata, ProviderMetadata } from "./types.js"
+import { ENDPOINT_CONTRACTS } from "./endpointContracts.js"
+import type { EndpointContract, ProviderMetadata } from "./types.js"
 
 const PROVIDER_METADATA: ProviderMetadata[] = [
   {
@@ -53,7 +53,7 @@ export type ProviderRegistryEntry = {
   oauthConfig?: Record<string, unknown>
   endpoints: Array<
     Pick<
-      EndpointContractMetadata,
+      EndpointContract,
       | "key"
       | "httpMethod"
       | "pathPattern"
@@ -75,7 +75,7 @@ export type ProviderRegistryEntry = {
 
 export const PROVIDER_REGISTRY: ProviderRegistryEntry[] = PROVIDER_METADATA.map((provider) => ({
   ...provider,
-  endpoints: ENDPOINT_CONTRACT_METADATA
+  endpoints: ENDPOINT_CONTRACTS
     .filter((contract) => contract.apiSlug === provider.slug)
     .map((contract) => ({
       key: contract.key,

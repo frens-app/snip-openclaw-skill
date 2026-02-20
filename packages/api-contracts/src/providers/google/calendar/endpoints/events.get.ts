@@ -1,7 +1,6 @@
 import { z } from "zod"
 import { GoogleCalendarEventSchema } from "../types/event.js"
 import { defineEndpoint } from "../../../../registry/defineEndpoint.js"
-import { eventsGetMetadataDefinition } from "../metadata.js"
 
 const pathParamsSchema = z
   .object({
@@ -13,7 +12,17 @@ const pathParamsSchema = z
 const responseSchema = GoogleCalendarEventSchema
 
 export const eventsGetContract = defineEndpoint({
-  ...eventsGetMetadataDefinition,
+  apiSlug: "google-calendar",
+  apiName: "Google Calendar",
+  endpointSlug: "events.get",
+  httpMethod: "GET",
+  pathPattern: "/calendar/v3/calendars/{calendarId}/events/{eventId}",
+  description: "Get a calendar event",
+  operationType: "READ",
+  defaultApprovalMode: "AUTO",
+  validApprovalModes: ["AUTO", "MANUAL", "BLOCK"],
+  executionLocation: "SERVER_PROVIDER",
+  authorityMode: "OAUTH2",
   responseSchema,
   pathParamsSchema
 })

@@ -9,7 +9,7 @@ import type {
   ProxyResult,
   ProxySubmitResponse
 } from "@snip/shared"
-import { ENDPOINT_CONTRACT_METADATA_BY_KEY } from "@snip/api-contracts"
+import { ENDPOINT_CONTRACTS_BY_KEY } from "@snip/api-contracts"
 import { createApprovalRequest, waitForApproval } from "./approval.service.js"
 import { matchesPath } from "../lib/endpointMatcher.js"
 import { encryptionService } from "./encryption.service.js"
@@ -1451,7 +1451,7 @@ export async function getAgentPermissions(
     tokenExpiresAt: token.expiresAt?.toISOString() ?? null,
     permissions: token.permissions.map((permission) => {
       const endpointContractKey = `${permission.endpoint.api.slug}:${permission.endpoint.slug}`
-      const contract = ENDPOINT_CONTRACT_METADATA_BY_KEY.get(endpointContractKey)
+      const contract = ENDPOINT_CONTRACTS_BY_KEY.get(endpointContractKey)
 
       return {
         apiName: permission.endpoint.api.name,

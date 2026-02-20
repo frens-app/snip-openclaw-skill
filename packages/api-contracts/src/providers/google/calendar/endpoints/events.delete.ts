@@ -1,6 +1,5 @@
 import { z } from "zod"
 import { defineEndpoint } from "../../../../registry/defineEndpoint.js"
-import { eventsDeleteMetadataDefinition } from "../metadata.js"
 
 const pathParamsSchema = z
   .object({
@@ -12,7 +11,17 @@ const pathParamsSchema = z
 const responseSchema = z.object({}).passthrough()
 
 export const eventsDeleteContract = defineEndpoint({
-  ...eventsDeleteMetadataDefinition,
+  apiSlug: "google-calendar",
+  apiName: "Google Calendar",
+  endpointSlug: "events.delete",
+  httpMethod: "DELETE",
+  pathPattern: "/calendar/v3/calendars/{calendarId}/events/{eventId}",
+  description: "Delete a calendar event",
+  operationType: "DELETE",
+  defaultApprovalMode: "MANUAL",
+  validApprovalModes: ["MANUAL", "BLOCK"],
+  executionLocation: "SERVER_PROVIDER",
+  authorityMode: "OAUTH2",
   responseSchema,
   pathParamsSchema
 })

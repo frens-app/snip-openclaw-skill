@@ -1,7 +1,6 @@
 import { z } from "zod"
 import { GmailMessageSchema } from "../types/message.js"
 import { defineEndpoint } from "../../../../registry/defineEndpoint.js"
-import { messagesGetMetadataDefinition } from "../metadata.js"
 
 const pathParamsSchema = z
   .object({
@@ -13,7 +12,17 @@ const pathParamsSchema = z
 const responseSchema = GmailMessageSchema
 
 export const messagesGetContract = defineEndpoint({
-  ...messagesGetMetadataDefinition,
+  apiSlug: "google-gmail",
+  apiName: "Google Gmail",
+  endpointSlug: "messages.get",
+  httpMethod: "GET",
+  pathPattern: "/gmail/v1/users/{userId}/messages/{messageId}",
+  description: "Fetch a Gmail message",
+  operationType: "READ",
+  defaultApprovalMode: "AUTO",
+  validApprovalModes: ["AUTO", "MANUAL", "BLOCK"],
+  executionLocation: "SERVER_PROVIDER",
+  authorityMode: "OAUTH2",
   responseSchema,
   pathParamsSchema
 })

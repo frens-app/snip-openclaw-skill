@@ -1,7 +1,6 @@
 import { z } from "zod"
 import { GmailMessageSchema } from "../types/message.js"
 import { defineEndpoint } from "../../../../registry/defineEndpoint.js"
-import { messagesTrashMetadataDefinition } from "../metadata.js"
 
 const pathParamsSchema = z
   .object({
@@ -13,7 +12,17 @@ const pathParamsSchema = z
 const responseSchema = GmailMessageSchema
 
 export const messagesTrashContract = defineEndpoint({
-  ...messagesTrashMetadataDefinition,
+  apiSlug: "google-gmail",
+  apiName: "Google Gmail",
+  endpointSlug: "messages.trash",
+  httpMethod: "POST",
+  pathPattern: "/gmail/v1/users/{userId}/messages/{messageId}/trash",
+  description: "Move an email message to trash",
+  operationType: "DELETE",
+  defaultApprovalMode: "MANUAL",
+  validApprovalModes: ["MANUAL", "BLOCK"],
+  executionLocation: "SERVER_PROVIDER",
+  authorityMode: "OAUTH2",
   responseSchema,
   pathParamsSchema
 })

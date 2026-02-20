@@ -1,7 +1,6 @@
 import { z } from "zod"
 import { ReminderSchema } from "../types/reminder.js"
 import { defineEndpoint } from "../../../../registry/defineEndpoint.js"
-import { remindersGetMetadataDefinition } from "../metadata.js"
 
 const pathParamsSchema = z
   .object({
@@ -12,7 +11,17 @@ const pathParamsSchema = z
 const responseSchema = ReminderSchema
 
 export const remindersGetContract = defineEndpoint({
-  ...remindersGetMetadataDefinition,
+  apiSlug: "apple-reminders",
+  apiName: "Apple Reminders",
+  endpointSlug: "reminders.get",
+  httpMethod: "GET",
+  pathPattern: "/reminders/{reminderId}",
+  description: "Fetch a reminder by id",
+  operationType: "READ",
+  defaultApprovalMode: "MANUAL",
+  validApprovalModes: ["MANUAL", "BLOCK"],
+  executionLocation: "IOS_DEVICE",
+  authorityMode: "DEVICE_PERMISSION",
   responseSchema,
   pathParamsSchema
 })

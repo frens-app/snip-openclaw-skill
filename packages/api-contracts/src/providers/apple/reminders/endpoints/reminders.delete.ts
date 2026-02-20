@@ -1,6 +1,5 @@
 import { z } from "zod"
 import { defineEndpoint } from "../../../../registry/defineEndpoint.js"
-import { remindersDeleteMetadataDefinition } from "../metadata.js"
 
 const pathParamsSchema = z
   .object({
@@ -16,7 +15,17 @@ const responseSchema = z
   .passthrough()
 
 export const remindersDeleteContract = defineEndpoint({
-  ...remindersDeleteMetadataDefinition,
+  apiSlug: "apple-reminders",
+  apiName: "Apple Reminders",
+  endpointSlug: "reminders.delete",
+  httpMethod: "DELETE",
+  pathPattern: "/reminders/{reminderId}",
+  description: "Delete a reminder",
+  operationType: "DELETE",
+  defaultApprovalMode: "MANUAL",
+  validApprovalModes: ["MANUAL", "BLOCK"],
+  executionLocation: "IOS_DEVICE",
+  authorityMode: "DEVICE_PERMISSION",
   responseSchema,
   pathParamsSchema
 })

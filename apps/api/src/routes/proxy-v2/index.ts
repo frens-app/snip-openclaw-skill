@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from "fastify"
 import {
   validateProxySubmitRequestV2,
-} from "@snip/api-contracts/runtime"
+} from "@snip/api-contracts"
 import {
   createProxyRequest,
   extractBearerToken,

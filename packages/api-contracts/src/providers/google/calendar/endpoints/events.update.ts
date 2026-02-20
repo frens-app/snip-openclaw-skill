@@ -1,7 +1,9 @@
 import { z } from "zod"
-import { GoogleCalendarEventDateTimeSchema, GoogleCalendarEventSchema } from "../types/event.js"
+import {
+  GoogleCalendarEventDateTimeInputSchema,
+  GoogleCalendarEventSchema
+} from "../types/event.js"
 import { defineEndpoint } from "../../../../registry/defineEndpoint.js"
-import { eventsUpdateMetadataDefinition } from "../metadata.js"
 
 const pathParamsSchema = z
   .object({
@@ -21,15 +23,25 @@ const requestBodySchema = z
     summary: z.string().optional(),
     description: z.string().optional(),
     location: z.string().optional(),
-    start: GoogleCalendarEventDateTimeSchema.optional(),
-    end: GoogleCalendarEventDateTimeSchema.optional()
+    start: GoogleCalendarEventDateTimeInputSchema.optional(),
+    end: GoogleCalendarEventDateTimeInputSchema.optional()
   })
   .strict()
 
 const responseSchema = GoogleCalendarEventSchema
 
 export const eventsUpdateContract = defineEndpoint({
-  ...eventsUpdateMetadataDefinition,
+  apiSlug: "google-calendar",
+  apiName: "Google Calendar",
+  endpointSlug: "events.update",
+  httpMethod: "PUT",
+  pathPattern: "/calendar/v3/calendars/{calendarId}/events/{eventId}",
+  description: "Update a calendar event",
+  operationType: "UPDATE",
+  defaultApprovalMode: "MANUAL",
+  validApprovalModes: ["MANUAL", "BLOCK"],
+  executionLocation: "SERVER_PROVIDER",
+  authorityMode: "OAUTH2",
   requestBodySchema,
   querySchema,
   responseSchema,

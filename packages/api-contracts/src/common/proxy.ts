@@ -32,7 +32,6 @@ export const ProxyResultEnvelopeV2Schema = z
     resultReason: NonEmptyStringSchema,
     userContext: z.string().nullable().optional()
   })
-  .strict()
   .passthrough()
 
 export const ProxyPollResponseV2Schema = z

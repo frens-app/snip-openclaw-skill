@@ -1,7 +1,9 @@
 import { z } from "zod"
-import { GoogleCalendarEventDateTimeSchema, GoogleCalendarEventSchema } from "../types/event.js"
+import {
+  GoogleCalendarEventDateTimeInputSchema,
+  GoogleCalendarEventSchema
+} from "../types/event.js"
 import { defineEndpoint } from "../../../../registry/defineEndpoint.js"
-import { eventsInsertMetadataDefinition } from "../metadata.js"
 
 const pathParamsSchema = z
   .object({
@@ -20,15 +22,25 @@ const requestBodySchema = z
     summary: z.string().min(1),
     description: z.string().optional(),
     location: z.string().optional(),
-    start: GoogleCalendarEventDateTimeSchema,
-    end: GoogleCalendarEventDateTimeSchema
+    start: GoogleCalendarEventDateTimeInputSchema,
+    end: GoogleCalendarEventDateTimeInputSchema
   })
   .strict()
 
 const responseSchema = GoogleCalendarEventSchema
 
 export const eventsInsertContract = defineEndpoint({
-  ...eventsInsertMetadataDefinition,
+  apiSlug: "google-calendar",
+  apiName: "Google Calendar",
+  endpointSlug: "events.insert",
+  httpMethod: "POST",
+  pathPattern: "/calendar/v3/calendars/{calendarId}/events",
+  description: "Create a calendar event",
+  operationType: "WRITE",
+  defaultApprovalMode: "MANUAL",
+  validApprovalModes: ["MANUAL", "BLOCK"],
+  executionLocation: "SERVER_PROVIDER",
+  authorityMode: "OAUTH2",
   requestBodySchema,
   querySchema,
   responseSchema,

@@ -1,7 +1,6 @@
 import { z } from "zod"
 import { ReminderListSchema } from "../types/reminder.js"
 import { defineEndpoint } from "../../../../registry/defineEndpoint.js"
-import { reminderListsListMetadataDefinition } from "../metadata.js"
 
 const responseSchema = z
   .object({
@@ -10,6 +9,16 @@ const responseSchema = z
   .passthrough()
 
 export const reminderListsListContract = defineEndpoint({
-  ...reminderListsListMetadataDefinition,
+  apiSlug: "apple-reminders",
+  apiName: "Apple Reminders",
+  endpointSlug: "lists.list",
+  httpMethod: "GET",
+  pathPattern: "/reminders/lists",
+  description: "List reminder lists available on device",
+  operationType: "READ",
+  defaultApprovalMode: "MANUAL",
+  validApprovalModes: ["MANUAL", "BLOCK"],
+  executionLocation: "IOS_DEVICE",
+  authorityMode: "DEVICE_PERMISSION",
   responseSchema,
 })

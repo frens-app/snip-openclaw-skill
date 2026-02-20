@@ -1,7 +1,6 @@
 import { z } from "zod"
 import { ReminderSchema } from "../types/reminder.js"
 import { defineEndpoint } from "../../../../registry/defineEndpoint.js"
-import { remindersCompleteMetadataDefinition } from "../metadata.js"
 
 const pathParamsSchema = z
   .object({
@@ -18,7 +17,17 @@ const requestBodySchema = z
 const responseSchema = ReminderSchema
 
 export const remindersCompleteContract = defineEndpoint({
-  ...remindersCompleteMetadataDefinition,
+  apiSlug: "apple-reminders",
+  apiName: "Apple Reminders",
+  endpointSlug: "reminders.complete",
+  httpMethod: "POST",
+  pathPattern: "/reminders/{reminderId}/complete",
+  description: "Mark a reminder complete or incomplete",
+  operationType: "UPDATE",
+  defaultApprovalMode: "MANUAL",
+  validApprovalModes: ["MANUAL", "BLOCK"],
+  executionLocation: "IOS_DEVICE",
+  authorityMode: "DEVICE_PERMISSION",
   requestBodySchema,
   responseSchema,
   pathParamsSchema
