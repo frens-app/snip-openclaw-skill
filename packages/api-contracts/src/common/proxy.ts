@@ -4,14 +4,19 @@ import { NonEmptyStringSchema, QuerySchema } from "./scalars.js"
 
 export const ProxySubmitRequestV2Schema = z
   .object({
-    endpoint: NonEmptyStringSchema,
+    endpoint: NonEmptyStringSchema.regex(/^\/\S+$/, "endpoint must be a concrete API path starting with '/'").describe(
+      "Concrete API path to execute through Snip. Must start with '/' and must not be an endpoint key alias (api-slug:endpoint-slug)."
+    ),
     method: HttpMethodSchema,
     query: QuerySchema.optional(),
     body: z.record(z.unknown()).optional(),
     threadId: NonEmptyStringSchema.optional(),
     threadType: NonEmptyStringSchema.optional()
   })
-  .strict()
+  // ChatGPT Actions occasionally emits request-body fields at top level
+  // instead of nesting them in `body`. We allow passthrough here and
+  // normalize those fields in endpointContracts validation.
+  .passthrough()
 
 export type ProxySubmitRequestV2 = z.infer<typeof ProxySubmitRequestV2Schema>
 

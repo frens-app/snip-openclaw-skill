@@ -51,7 +51,6 @@ type LlmDocsV2 = {
     apiName: string
     apiSlug: string
     endpoints: {
-      endpointContractKey: string
       endpointSlug: string
       httpMethod: string
       pathPattern: string
@@ -67,7 +66,7 @@ type LlmDocsV2 = {
 type EndpointOption = {
   apiName: string
   apiSlug: string
-  endpointContractKey: string
+  endpointKey: string
   endpointSlug: string
   method: string
   pathPattern: string
@@ -76,6 +75,15 @@ type EndpointOption = {
   querySchemaId: string | null
   pathParamsSchemaId: string | null
   responseSchemaId: string
+}
+
+function endpointKeyForOption(input: {
+  apiSlug: string
+  endpointSlug: string
+  method: string
+  pathPattern: string
+}): string {
+  return `${input.apiSlug}:${input.endpointSlug}:${input.method}:${input.pathPattern}`
 }
 
 type FieldDefinition = {
@@ -304,7 +312,12 @@ export function TestClient() {
             api.endpoints.map((endpoint) => ({
               apiName: api.apiName,
               apiSlug: api.apiSlug,
-              endpointContractKey: endpoint.endpointContractKey,
+              endpointKey: endpointKeyForOption({
+                apiSlug: api.apiSlug,
+                endpointSlug: endpoint.endpointSlug,
+                method: endpoint.httpMethod,
+                pathPattern: endpoint.pathPattern
+              }),
               endpointSlug: endpoint.endpointSlug,
               method: endpoint.httpMethod,
               pathPattern: endpoint.pathPattern,
@@ -324,7 +337,7 @@ export function TestClient() {
 
         const firstEndpoint = endpoints[0]
         if (firstEndpoint) {
-          setSelectedEndpointKey(firstEndpoint.endpointContractKey)
+          setSelectedEndpointKey(firstEndpoint.endpointKey)
         }
       } catch (loadError) {
         setError(loadError instanceof Error ? loadError.message : "Failed to load endpoint catalog")
@@ -337,7 +350,7 @@ export function TestClient() {
   }, [])
 
   const selectedEndpoint = useMemo(
-    () => catalog.find((endpoint) => endpoint.endpointContractKey === selectedEndpointKey) ?? null,
+    () => catalog.find((endpoint) => endpoint.endpointKey === selectedEndpointKey) ?? null,
     [catalog, selectedEndpointKey]
   )
 
@@ -687,7 +700,7 @@ export function TestClient() {
               {groupedEndpoints.map(([apiName, endpoints]) => (
                 <optgroup key={apiName} label={apiName}>
                   {endpoints.map((endpoint) => (
-                    <option key={endpoint.endpointContractKey} value={endpoint.endpointContractKey}>
+                    <option key={endpoint.endpointKey} value={endpoint.endpointKey}>
                       {endpoint.method} {endpoint.pathPattern} ({endpoint.endpointSlug})
                     </option>
                   ))}

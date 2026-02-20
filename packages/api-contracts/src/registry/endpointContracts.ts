@@ -40,10 +40,36 @@ export const ENDPOINT_CONTRACTS: EndpointContract[] = [
 export const ENDPOINT_CONTRACTS_BY_KEY = new Map(ENDPOINT_CONTRACTS.map((contract) => [contract.key, contract]))
 
 function normalizePath(path: string): string {
-  if (!path.startsWith("/")) {
-    return `/${path}`
+  let pathOnly = path
+
+  try {
+    // Accept either raw paths (`/calendar/...`) or full/relative URLs with query.
+    // Contract matching always operates on normalized pathname only.
+    const parsed = new URL(path, "https://snip.local")
+    pathOnly = parsed.pathname
+  } catch {
+    pathOnly = path.split("?")[0]?.split("#")[0] ?? path
   }
-  return path.length > 1 ? path.replace(/\/+$/, "") : path
+
+  if (!pathOnly.startsWith("/")) {
+    return `/${pathOnly}`
+  }
+  return pathOnly.length > 1 ? pathOnly.replace(/\/+$/, "") : pathOnly
+}
+
+function parseEndpointQuery(endpoint: string): Record<string, string> {
+  try {
+    // If endpoint is sent with inline query (`/path?x=1`), extract it so
+    // validation can merge it with explicit `query` object input.
+    const parsed = new URL(endpoint, "https://snip.local")
+    const query: Record<string, string> = {}
+    for (const [key, value] of parsed.searchParams.entries()) {
+      query[key] = value
+    }
+    return query
+  } catch {
+    return {}
+  }
 }
 
 function patternToRegex(pathPattern: string): RegExp {
@@ -173,7 +199,22 @@ export function validateProxySubmitRequestV2(input: unknown): ProxySubmitValidat
   }
 
   const envelope = envelopeParse.data
-  const contract = resolveEndpointContractByRequest(envelope.method, envelope.endpoint)
+  const knownEnvelopeKeys = new Set(["endpoint", "method", "query", "body", "threadId", "threadType"])
+  // Compatibility bridge for tool callers that flatten body fields
+  // (e.g. `{summary,start,end}`) instead of nesting them under `body`.
+  const passthroughBodyFields = Object.fromEntries(
+    Object.entries(envelope as Record<string, unknown>).filter(([key]) => !knownEnvelopeKeys.has(key))
+  )
+  const mergedBodyInput =
+    envelope.body ?? (Object.keys(passthroughBodyFields).length > 0 ? passthroughBodyFields : undefined)
+  const endpointPath = normalizePath(envelope.endpoint)
+  const endpointQuery = parseEndpointQuery(envelope.endpoint)
+  // Explicit `query` keys override inline endpoint query string keys.
+  const mergedQueryInput: Record<string, unknown> = {
+    ...endpointQuery,
+    ...(envelope.query ?? {})
+  }
+  const contract = resolveEndpointContractByRequest(envelope.method, endpointPath)
   if (!contract) {
     return {
       success: false,
@@ -181,7 +222,7 @@ export function validateProxySubmitRequestV2(input: unknown): ProxySubmitValidat
         {
           path: "endpoint",
           expected: "registered endpoint contract",
-          received: `${envelope.method} ${envelope.endpoint}`,
+          received: `${envelope.method} ${endpointPath}`,
           message: "No endpoint contract matches the provided method and endpoint"
         }
       ]
@@ -192,13 +233,13 @@ export function validateProxySubmitRequestV2(input: unknown): ProxySubmitValidat
 
   let query: Record<string, unknown> | null = null
   if (contract.querySchema) {
-    const parsedQuery = contract.querySchema.safeParse(envelope.query ?? {})
+    const parsedQuery = contract.querySchema.safeParse(mergedQueryInput)
     if (!parsedQuery.success) {
       appendZodIssues(details, parsedQuery.error, "query")
     } else {
       query = parsedQuery.data as Record<string, unknown>
     }
-  } else if (envelope.query && Object.keys(envelope.query).length > 0) {
+  } else if (Object.keys(mergedQueryInput).length > 0) {
     details.push({
       path: "query",
       expected: "no query parameters",
@@ -209,13 +250,13 @@ export function validateProxySubmitRequestV2(input: unknown): ProxySubmitValidat
 
   let body: Record<string, unknown> | null = null
   if (contract.requestBodySchema) {
-    const parsedBody = contract.requestBodySchema.safeParse(envelope.body ?? {})
+    const parsedBody = contract.requestBodySchema.safeParse(mergedBodyInput ?? {})
     if (!parsedBody.success) {
       appendZodIssues(details, parsedBody.error, "body")
     } else {
       body = parsedBody.data as Record<string, unknown>
     }
-  } else if (envelope.body && Object.keys(envelope.body).length > 0) {
+  } else if (mergedBodyInput && Object.keys(mergedBodyInput).length > 0) {
     details.push({
       path: "body",
       expected: "no request body",
@@ -242,7 +283,10 @@ export function validateProxySubmitRequestV2(input: unknown): ProxySubmitValidat
   return {
     success: true,
     data: {
-      envelope,
+      envelope: {
+        ...envelope,
+        endpoint: endpointPath
+      },
       contract,
       query,
       body,

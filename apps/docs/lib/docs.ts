@@ -65,6 +65,16 @@ export type LlmDocsV2 = {
       responseSchemaId: string
       description: string
     }
+    catalogProviderEndpoints: {
+      method: string
+      path: string
+      description: string
+    }
+    catalogEndpointDetail: {
+      method: string
+      path: string
+      description: string
+    }
     openApi: {
       method: string
       path: string
@@ -84,7 +94,6 @@ export type LlmDocsV2 = {
     defaultExecutionLocation: string
     defaultAuthorityMode: string
     endpoints: {
-      endpointContractKey: string
       endpointSlug: string
       httpMethod: string
       pathPattern: string

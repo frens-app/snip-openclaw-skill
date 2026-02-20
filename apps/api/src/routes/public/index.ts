@@ -38,10 +38,20 @@ async function readOpenApiV2Document(): Promise<Record<string, unknown> | null> 
 }
 
 const publicRoutes: FastifyPluginAsync = async (app) => {
-  app.get("/openapi/v2.json", async (_request, reply) => {
+  app.get("/openapi/v2.json", async (request, reply) => {
     const document = await readOpenApiV2Document()
     if (document) {
-      return reply.send(document)
+      const forwardedProto = request.headers["x-forwarded-proto"]
+      const protoHeader =
+        typeof forwardedProto === "string" ? forwardedProto : Array.isArray(forwardedProto) ? forwardedProto[0] : undefined
+      const proto = protoHeader?.split(",")[0]?.trim()
+      const host = request.headers.host
+      const requestDerivedBaseUrl = proto && host ? `${proto}://${host}` : null
+      const apiBaseUrl = (requestDerivedBaseUrl ?? config.apiBaseUrl).replace(/\/+$/, "")
+      return reply.send({
+        ...document,
+        servers: [{ url: apiBaseUrl }]
+      })
     }
 
     return reply.status(503).send({
@@ -83,6 +93,16 @@ const publicRoutes: FastifyPluginAsync = async (app) => {
           responseSchemaId: "proxy.v2.permissions.response",
           description: "Returns all endpoints available to the presented agent token.",
         },
+        catalogProviderEndpoints: {
+          method: "GET",
+          path: "/v2/catalog/providers/{providerSlug}/endpoints",
+          description: "Returns token-available endpoints for a single provider, including embedded request/response schemas.",
+        },
+        catalogEndpointDetail: {
+          method: "GET",
+          path: "/v2/catalog/endpoints/{endpointKey}",
+          description: "Returns full schema details for one token-available endpoint.",
+        },
         openApi: {
           method: "GET",
           path: "/public/openapi/v2.json",
@@ -105,7 +125,6 @@ const publicRoutes: FastifyPluginAsync = async (app) => {
         defaultExecutionLocation: api.defaultExecutionLocation,
         defaultAuthorityMode: api.defaultAuthorityMode,
         endpoints: api.endpoints.map((endpoint) => ({
-          endpointContractKey: endpoint.key,
           endpointSlug: endpoint.slug,
           httpMethod: endpoint.httpMethod,
           pathPattern: endpoint.pathPattern,

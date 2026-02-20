@@ -1,6 +1,8 @@
 import type { FastifyPluginAsync } from "fastify"
 import { AgentPlatform, prisma } from "@snip/db"
 import { generateAgentToken } from "../../lib/tokenGen.js"
+import { config } from "../../config.js"
+import { buildChatGptSetupMessage } from "../../services/agent-instruction-template.service.js"
 
 function toDateOrNull(value?: string | null): Date | null {
   if (!value) {
@@ -179,12 +181,19 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
           id: permission.id,
           endpointId: permission.endpointId,
           endpointSlug: permission.endpoint.slug,
+          endpointDescription: permission.endpoint.description,
+          apiName: permission.endpoint.api.name,
           apiSlug: permission.endpoint.api.slug,
           httpMethod: permission.endpoint.httpMethod,
           method: permission.endpoint.httpMethod ?? "ACTION",
           approvalMode: permission.approvalMode,
           expiresAt: permission.expiresAt
-        }))
+        })),
+        setupMessageVersion: "v2-stable-runtime-permissions",
+        chatgptSetupMessage: buildChatGptSetupMessage({
+          apiBaseUrl: config.apiBaseUrl,
+          tokenLabel: created.label
+        })
       }
     }
   )
@@ -309,7 +318,12 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
           ...request,
           method: request.httpMethod ?? "ACTION",
           httpMethod: request.httpMethod
-        }))
+        })),
+        setupMessageVersion: "v2-stable-runtime-permissions",
+        chatgptSetupMessage: buildChatGptSetupMessage({
+          apiBaseUrl: config.apiBaseUrl,
+          tokenLabel: token.label
+        })
       }
     }
   )

@@ -42,10 +42,20 @@ function googleConnectionFailureMessage(
 }
 
 function normalizeEndpoint(endpoint: string): string {
-  if (!endpoint.startsWith("/")) {
-    return `/${endpoint}`
+  try {
+    const parsed = new URL(endpoint, "https://snip.local")
+    const path = parsed.pathname
+    if (!path.startsWith("/")) {
+      return `/${path}`
+    }
+    return path
+  } catch {
+    const path = endpoint.split("?")[0]?.split("#")[0] ?? endpoint
+    if (!path.startsWith("/")) {
+      return `/${path}`
+    }
+    return path
   }
-  return endpoint
 }
 
 function buildRequestUrlPath(

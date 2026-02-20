@@ -266,6 +266,8 @@ struct TokenCreateResponseDTO: Codable {
   let token: String
   let label: String
   let createdAt: Date
+  let setupMessageVersion: String?
+  let chatgptSetupMessage: String?
 }
 
 struct AgentPermissionDTO: Codable, Identifiable {
@@ -300,6 +302,17 @@ struct AgentTokenDetailDTO: Codable, Identifiable {
   let createdAt: Date
   let permissions: [AgentPermissionDTO]
   let recentRequests: [TokenRecentRequestDTO]
+  let setupMessageVersion: String?
+  let chatgptSetupMessage: String?
+}
+
+struct TokenPermissionsUpdatePayload: Encodable {
+  struct Permission: Encodable {
+    let endpointId: String
+    let approvalMode: AgentApprovalMode
+  }
+
+  let permissions: [Permission]
 }
 
 struct OAuthInitiateResponseDTO: Codable {

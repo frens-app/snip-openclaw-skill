@@ -12,9 +12,11 @@ struct TokenCreateView: View {
   @State private var selected: [String: PermissionSelection] = [:]
 
   @State private var createdToken: String?
+  @State private var chatgptSetupMessage: String?
   @State private var isLoading = false
   @State private var isSubmitting = false
   @State private var errorMessage: String?
+  @State private var copiedMessage: String?
 
   var body: some View {
     List {
@@ -120,7 +122,37 @@ struct TokenCreateView: View {
 
           Button("Copy token") {
             UIPasteboard.general.string = createdToken
+            copiedMessage = "Token copied. Paste it into ChatGPT Actions auth only."
           }
+
+          Text("Paste token only into ChatGPT Actions auth, not into instructions.")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        }
+      }
+
+      if let chatgptSetupMessage {
+        Section("ChatGPT setup message") {
+          Text(chatgptSetupMessage)
+            .font(.footnote)
+            .textSelection(.enabled)
+
+          Button("Copy setup message") {
+            UIPasteboard.general.string = chatgptSetupMessage
+            copiedMessage = "Setup message copied."
+          }
+
+          Text("Paste this message into GPT instructions. Keep the token in Actions auth.")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        }
+      }
+
+      if let copiedMessage {
+        Section {
+          Text(copiedMessage)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
         }
       }
 
@@ -238,6 +270,8 @@ struct TokenCreateView: View {
         )
       )
       createdToken = response.token
+      chatgptSetupMessage = response.chatgptSetupMessage
+      copiedMessage = nil
     } catch {
       errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
     }

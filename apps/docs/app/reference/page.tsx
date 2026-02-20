@@ -72,7 +72,6 @@ export default async function ReferencePage() {
                     <div>
                       <strong>{endpoint.httpMethod}</strong> {endpoint.pathPattern}
                     </div>
-                    <div>{endpoint.endpointContractKey}</div>
                     <div>
                       {endpoint.operationType} · {endpoint.defaultApprovalMode}
                     </div>

@@ -119,13 +119,29 @@ struct HomeView: View {
         let userInfo = notification.object as? [AnyHashable: Any],
         let data = userInfo["data"] as? [AnyHashable: Any],
         let type = data["type"] as? String,
-        type == "proxy_request_approval"
+        type == "proxy_request_approval",
+        let requestId = data["requestId"] as? String,
+        !requestId.isEmpty
       else {
         return
       }
 
+      let approvalRequestId = data["approvalRequestId"] as? String
+
       Task { @MainActor in
         await loadPendingApprovals()
+
+        // Foreground approval pushes should open immediately when this is the only pending request.
+        guard selectedApproval == nil, pendingApprovals.count == 1 else {
+          return
+        }
+
+        await openApprovalFromPush(
+          route: PushNotificationRoute(
+            requestId: requestId,
+            approvalRequestId: approvalRequestId
+          )
+        )
       }
     }
     .onChange(of: selectedApproval?.id) { _, _ in
