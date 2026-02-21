@@ -7,6 +7,13 @@ import type {
   HttpMethod,
 } from "../common/enums.js"
 
+export type OperationArgLocation = "path" | "query" | "body"
+
+export type OperationArgBinding = {
+  in: OperationArgLocation
+  targetKey: string
+}
+
 export type EndpointContractMetadata = {
   key: string
   apiSlug: string
@@ -24,6 +31,8 @@ export type EndpointContractMetadata = {
   querySchemaId: string | null
   responseSchemaId: string
   pathParamsSchemaId: string | null
+  operationArgsSchemaId: string
+  argBindings: Record<string, OperationArgBinding>
 }
 
 export type EndpointContract = EndpointContractMetadata & {
@@ -31,6 +40,7 @@ export type EndpointContract = EndpointContractMetadata & {
   querySchema: ZodTypeAny | null
   responseSchema: ZodTypeAny
   pathParamsSchema: ZodTypeAny | null
+  operationArgsSchema: ZodTypeAny
 }
 
 export type ProviderMetadata = {

@@ -17,7 +17,7 @@ export default function DocsHomePage() {
             Read integration behavior, approval model, and endpoint expectations before deploying.
           </p>
           <ul>
-            <li>Submit + poll proxy endpoints for all upstream API calls</li>
+            <li>Submit + poll semantic operation requests for all upstream API calls</li>
             <li>Per-endpoint token permissions</li>
             <li>Optional user approval for sensitive actions</li>
           </ul>
@@ -28,7 +28,7 @@ export default function DocsHomePage() {
           <p className="muted">
             Canonical machine-readable docs are exposed by the API and can be consumed directly.
           </p>
-          <p className="code">GET /public/llm-docs/v1</p>
+          <p className="code">GET /public/llm-docs/v3</p>
           <p style={{ marginBottom: 0 }}>
             <Link href="/reference">Open live API reference</Link>
           </p>

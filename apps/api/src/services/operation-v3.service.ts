@@ -1,0 +1,574 @@
+import { createHash } from "node:crypto"
+import fs from "node:fs/promises"
+import { createRequire } from "node:module"
+import path from "node:path"
+import { z } from "zod"
+import { prisma } from "@snip/db"
+import { ENDPOINT_CONTRACTS_BY_KEY, type EndpointContract } from "@snip/api-contracts"
+import { createProxyRequest, getProxyRequestResult } from "./proxy.service.js"
+
+const require = createRequire(import.meta.url)
+
+const OPERATIONS_CACHE_TTL_SECONDS = 300
+const schemaCache = new Map<string, Record<string, unknown> | null>()
+const knownArgsEnvelopeKeys = new Set(["path", "query", "body"])
+
+type PermissionRecord = {
+  approvalMode: string
+  expiresAt: Date | null
+  endpoint: {
+    slug: string
+    httpMethod: string | null
+    pathPattern: string
+    description: string | null
+    validApprovalModes: string[]
+    disabledAt: Date | null
+    api: {
+      slug: string
+      name: string
+      iconUrl: string | null
+      disabledAt: Date | null
+      baseUrl: string
+    }
+  }
+}
+
+type TokenWithPermissions = {
+  id: string
+  token: string
+  isRevoked: boolean
+  expiresAt: Date | null
+  permissions: PermissionRecord[]
+}
+
+export type OperationSummary = {
+  operationKey: string
+  providerSlug: string
+  providerName: string
+  providerIconUrl: string | null
+  providerBaseUrl: string
+  endpointSlug: string
+  method: string
+  pathPattern: string
+  description: string | null
+  approvalMode: string
+  validApprovalModes: string[]
+  argsSchemaId: string
+  responseSchemaId: string
+}
+
+export type OperationsCatalog = {
+  cacheTtlSeconds: number
+  schemaSetHash: string
+  operations: OperationSummary[]
+}
+
+type StructuredError = {
+  statusCode: number
+  payload: {
+    code: string
+    message: string
+    errorClass: string
+    recoverable: boolean
+    nextAction: "refresh_operations" | "fetch_operation_detail" | "ask_user_for_missing_fields" | "stop"
+    currentSchemaSetHash?: string
+    missingFields?: string[]
+    details?: unknown
+  }
+}
+
+const OperationRequestSchema = z
+  .object({
+    operationKey: z.string().min(1),
+    input: z.record(z.unknown()),
+    threadId: z.string().min(1).optional(),
+    threadType: z.string().min(1).optional(),
+    clientSchemaSetHash: z.string().min(1).optional()
+  })
+  .strict()
+
+function schemaDirCandidates(): string[] {
+  const candidates: string[] = []
+
+  try {
+    const contractsEntryPath = require.resolve("@snip/api-contracts")
+    candidates.push(path.resolve(path.dirname(contractsEntryPath), "../generated/json-schema"))
+  } catch {
+    // Ignore package resolution failures and continue with cwd-based fallbacks.
+  }
+
+  candidates.push(path.resolve(process.cwd(), "packages/api-contracts/generated/json-schema"))
+  candidates.push(path.resolve(process.cwd(), "../../packages/api-contracts/generated/json-schema"))
+
+  return [...new Set(candidates)]
+}
+
+async function readSchemaById(schemaId: string): Promise<Record<string, unknown> | null> {
+  if (schemaCache.has(schemaId)) {
+    return schemaCache.get(schemaId) ?? null
+  }
+
+  for (const dir of schemaDirCandidates()) {
+    const filePath = path.resolve(dir, `${schemaId}.json`)
+    try {
+      const raw = await fs.readFile(filePath, "utf8")
+      const parsed = JSON.parse(raw) as Record<string, unknown>
+      schemaCache.set(schemaId, parsed)
+      return parsed
+    } catch {
+      // Try next candidate.
+    }
+  }
+
+  schemaCache.set(schemaId, null)
+  return null
+}
+
+function operationKey(permission: PermissionRecord): string {
+  return `${permission.endpoint.api.slug}:${permission.endpoint.slug}`
+}
+
+function isPermissionActive(permission: PermissionRecord, now: Date): boolean {
+  if (permission.endpoint.disabledAt || permission.endpoint.api.disabledAt) {
+    return false
+  }
+
+  if (permission.expiresAt && permission.expiresAt <= now) {
+    return false
+  }
+
+  return true
+}
+
+function toOperationSummary(permission: PermissionRecord, contract: EndpointContract): OperationSummary {
+  return {
+    operationKey: contract.key,
+    providerSlug: permission.endpoint.api.slug,
+    providerName: permission.endpoint.api.name,
+    providerIconUrl: permission.endpoint.api.iconUrl,
+    providerBaseUrl: permission.endpoint.api.baseUrl,
+    endpointSlug: permission.endpoint.slug,
+    method: permission.endpoint.httpMethod ?? "ACTION",
+    pathPattern: permission.endpoint.pathPattern,
+    description: permission.endpoint.description,
+    approvalMode: permission.approvalMode,
+    validApprovalModes: permission.endpoint.validApprovalModes,
+    argsSchemaId: contract.operationArgsSchemaId,
+    responseSchemaId: contract.responseSchemaId
+  }
+}
+
+function computeSchemaSetHash(operations: OperationSummary[]): string {
+  const digest = createHash("sha256")
+  const normalized = [...operations]
+    .sort((a, b) => a.operationKey.localeCompare(b.operationKey))
+    .map((operation) => `${operation.operationKey}|${operation.argsSchemaId}|${operation.responseSchemaId}`)
+    .join("\n")
+  digest.update(normalized)
+  return digest.digest("hex")
+}
+
+async function fetchTokenWithPermissions(agentOpaqueToken: string): Promise<TokenWithPermissions | null> {
+  const token = await prisma.agentToken.findUnique({
+    where: { token: agentOpaqueToken },
+    select: {
+      id: true,
+      token: true,
+      isRevoked: true,
+      expiresAt: true,
+      permissions: {
+        include: {
+          endpoint: {
+            include: {
+              api: true
+            }
+          }
+        }
+      }
+    }
+  })
+
+  if (!token || token.isRevoked || (token.expiresAt && token.expiresAt <= new Date())) {
+    return null
+  }
+
+  const now = new Date()
+  const activePermissions = token.permissions.filter((permission) => isPermissionActive(permission as PermissionRecord, now))
+  return {
+    ...token,
+    permissions: activePermissions as PermissionRecord[]
+  }
+}
+
+function buildCatalog(token: TokenWithPermissions): OperationsCatalog {
+  const operations: OperationSummary[] = []
+  for (const permission of token.permissions) {
+    const key = operationKey(permission)
+    const contract = ENDPOINT_CONTRACTS_BY_KEY.get(key)
+    if (!contract) {
+      continue
+    }
+    operations.push(toOperationSummary(permission, contract))
+  }
+
+  return {
+    cacheTtlSeconds: OPERATIONS_CACHE_TTL_SECONDS,
+    schemaSetHash: computeSchemaSetHash(operations),
+    operations: operations.sort((a, b) => a.operationKey.localeCompare(b.operationKey))
+  }
+}
+
+function fillPathPattern(pathPattern: string, pathParams: Record<string, unknown>): string {
+  return pathPattern.replace(/\{([^}]+)\}/g, (_match, key: string) => {
+    const value = pathParams[key]
+    return encodeURIComponent(value === undefined || value === null ? "" : String(value))
+  })
+}
+
+function canonicalizeArgs(rawArgs: Record<string, unknown>): Record<string, unknown> {
+  const flat: Record<string, unknown> = {}
+
+  for (const [key, value] of Object.entries(rawArgs)) {
+    if (!knownArgsEnvelopeKeys.has(key)) {
+      flat[key] = value
+    }
+  }
+
+  const groupedPath = rawArgs.path
+  if (groupedPath && typeof groupedPath === "object" && !Array.isArray(groupedPath)) {
+    for (const [key, value] of Object.entries(groupedPath)) {
+      if (!(key in flat)) {
+        flat[key] = value
+      }
+    }
+  }
+
+  const groupedQuery = rawArgs.query
+  if (groupedQuery && typeof groupedQuery === "object" && !Array.isArray(groupedQuery)) {
+    for (const [key, value] of Object.entries(groupedQuery)) {
+      if (!(key in flat)) {
+        flat[key] = value
+      }
+    }
+  }
+
+  const groupedBody = rawArgs.body
+  if (groupedBody && typeof groupedBody === "object" && !Array.isArray(groupedBody)) {
+    for (const [key, value] of Object.entries(groupedBody)) {
+      if (!(key in flat)) {
+        flat[key] = value
+      }
+    }
+  }
+
+  return flat
+}
+
+function toValidationDetails(error: z.ZodError): Array<{ path: string; message: string; code: string }> {
+  return error.issues.map((issue) => ({
+    path: issue.path.length ? issue.path.join(".") : "$",
+    message: issue.message,
+    code: issue.code
+  }))
+}
+
+function missingFieldNames(error: z.ZodError): string[] {
+  const fields = new Set<string>()
+  for (const issue of error.issues) {
+    if (issue.code === "invalid_type" && issue.received === "undefined" && issue.path.length > 0) {
+      fields.add(String(issue.path[0]))
+    }
+  }
+  return [...fields].sort()
+}
+
+function mapArgsToTransport(contract: EndpointContract, args: Record<string, unknown>): {
+  pathParams: Record<string, unknown>
+  query: Record<string, string | number | boolean>
+  body: Record<string, unknown>
+} {
+  const pathParams: Record<string, unknown> = {}
+  const query: Record<string, string | number | boolean> = {}
+  const body: Record<string, unknown> = {}
+
+  for (const [argName, value] of Object.entries(args)) {
+    const binding = contract.argBindings[argName]
+    if (!binding) {
+      continue
+    }
+
+    if (binding.in === "path") {
+      pathParams[binding.targetKey] = value
+      continue
+    }
+
+    if (binding.in === "query") {
+      if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+        query[binding.targetKey] = value
+      }
+      continue
+    }
+
+    body[binding.targetKey] = value
+  }
+
+  return { pathParams, query, body }
+}
+
+function capabilityError(
+  message: string,
+  schemaSetHash: string,
+  statusCode = 404,
+  nextAction: StructuredError["payload"]["nextAction"] = "refresh_operations"
+): StructuredError {
+  return {
+    statusCode,
+    payload: {
+      code: "capability_mismatch",
+      message,
+      errorClass: "capability_mismatch",
+      recoverable: true,
+      nextAction,
+      currentSchemaSetHash: schemaSetHash
+    }
+  }
+}
+
+export async function listOperationsForToken(agentOpaqueToken: string): Promise<OperationsCatalog | null> {
+  const token = await fetchTokenWithPermissions(agentOpaqueToken)
+  if (!token) {
+    return null
+  }
+
+  return buildCatalog(token)
+}
+
+export async function getOperationDetailForToken(
+  agentOpaqueToken: string,
+  key: string
+): Promise<
+  | {
+      statusCode: 200
+      payload: {
+        cacheTtlSeconds: number
+        schemaSetHash: string
+        operation: OperationSummary
+        argsSchema: Record<string, unknown> | null
+        responseSchema: Record<string, unknown> | null
+        transportHints: {
+          method: string
+          pathPattern: string
+        }
+      }
+    }
+  | StructuredError
+> {
+  const token = await fetchTokenWithPermissions(agentOpaqueToken)
+  if (!token) {
+    return {
+      statusCode: 404,
+      payload: {
+        code: "auth_error",
+        message: "Agent token not found or expired",
+        errorClass: "auth_error",
+        recoverable: false,
+        nextAction: "stop"
+      }
+    }
+  }
+
+  const catalog = buildCatalog(token)
+  const operation = catalog.operations.find((item) => item.operationKey === key)
+  if (!operation) {
+    return capabilityError("Operation is not available for this token", catalog.schemaSetHash)
+  }
+
+  const contract = ENDPOINT_CONTRACTS_BY_KEY.get(operation.operationKey)
+  if (!contract) {
+    return {
+      statusCode: 404,
+      payload: {
+        code: "operation_not_found",
+        message: "Operation contract not found",
+        errorClass: "operation_not_found",
+        recoverable: false,
+        nextAction: "stop",
+        currentSchemaSetHash: catalog.schemaSetHash
+      }
+    }
+  }
+
+  const [argsSchema, responseSchema] = await Promise.all([
+    readSchemaById(contract.operationArgsSchemaId),
+    readSchemaById(contract.responseSchemaId)
+  ])
+
+  return {
+    statusCode: 200,
+    payload: {
+      cacheTtlSeconds: catalog.cacheTtlSeconds,
+      schemaSetHash: catalog.schemaSetHash,
+      operation,
+      argsSchema,
+      responseSchema,
+      transportHints: {
+        method: contract.httpMethod,
+        pathPattern: contract.pathPattern
+      }
+    }
+  }
+}
+
+export async function submitOperationRequest(
+  agentOpaqueToken: string,
+  input: unknown
+): Promise<
+  | {
+      statusCode: number
+      payload: Record<string, unknown>
+    }
+  | StructuredError
+> {
+  const parsedEnvelope = OperationRequestSchema.safeParse(input)
+  if (!parsedEnvelope.success) {
+    const details = toValidationDetails(parsedEnvelope.error)
+    const missingFields = missingFieldNames(parsedEnvelope.error)
+    return {
+      statusCode: 400,
+      payload: {
+        code: "validation_error",
+        message: "Invalid operation request envelope",
+        errorClass: "request_shape_mismatch",
+        recoverable: missingFields.length === 0,
+        nextAction: missingFields.length > 0 ? "ask_user_for_missing_fields" : "fetch_operation_detail",
+        ...(missingFields.length > 0 ? { missingFields } : {}),
+        details
+      }
+    }
+  }
+
+  const token = await fetchTokenWithPermissions(agentOpaqueToken)
+  if (!token) {
+    return {
+      statusCode: 404,
+      payload: {
+        code: "auth_error",
+        message: "Agent token not found or expired",
+        errorClass: "auth_error",
+        recoverable: false,
+        nextAction: "stop"
+      }
+    }
+  }
+
+  const envelope = parsedEnvelope.data
+  const catalog = buildCatalog(token)
+  if (envelope.clientSchemaSetHash && envelope.clientSchemaSetHash !== catalog.schemaSetHash) {
+    // Signal stale client contracts deterministically so the agent can refresh
+    // operations and retry once instead of drifting into malformed retries.
+    return {
+      statusCode: 409,
+      payload: {
+        code: "schema_set_mismatch",
+        message: "Client schema set is stale. Refresh operations and retry.",
+        errorClass: "schema_set_mismatch",
+        recoverable: true,
+        nextAction: "refresh_operations",
+        currentSchemaSetHash: catalog.schemaSetHash
+      }
+    }
+  }
+
+  const operation = catalog.operations.find((item) => item.operationKey === envelope.operationKey)
+  if (!operation) {
+    return capabilityError("Operation is not available for this token", catalog.schemaSetHash)
+  }
+
+  const contract = ENDPOINT_CONTRACTS_BY_KEY.get(operation.operationKey)
+  if (!contract) {
+    return {
+      statusCode: 404,
+      payload: {
+        code: "operation_not_found",
+        message: "Operation contract not found",
+        errorClass: "operation_not_found",
+        recoverable: false,
+        nextAction: "stop",
+        currentSchemaSetHash: catalog.schemaSetHash
+      }
+    }
+  }
+
+  const rawArgs = envelope.input
+  if (typeof rawArgs !== "object" || rawArgs === null || Array.isArray(rawArgs)) {
+    return {
+      statusCode: 400,
+      payload: {
+        code: "validation_error",
+        message: "input must be an object",
+        errorClass: "input_shape_mismatch",
+        recoverable: true,
+        nextAction: "fetch_operation_detail",
+        currentSchemaSetHash: catalog.schemaSetHash
+      }
+    }
+  }
+
+  const canonicalArgs = canonicalizeArgs(rawArgs as Record<string, unknown>)
+  // Validate semantic input only; transport mapping to path/query/body happens below.
+  const parsedArgs = contract.operationArgsSchema.safeParse(canonicalArgs)
+  if (!parsedArgs.success) {
+    const details = toValidationDetails(parsedArgs.error)
+    const missingFields = missingFieldNames(parsedArgs.error)
+    return {
+      statusCode: 400,
+      payload: {
+        code: "validation_error",
+        message: "Operation args failed schema validation",
+        errorClass: missingFields.length > 0 ? "missing_required_args" : "invalid_arg_type",
+        recoverable: true,
+        nextAction: missingFields.length > 0 ? "ask_user_for_missing_fields" : "fetch_operation_detail",
+        currentSchemaSetHash: catalog.schemaSetHash,
+        ...(missingFields.length > 0 ? { missingFields } : {}),
+        details
+      }
+    }
+  }
+
+  const transport = mapArgsToTransport(contract, parsedArgs.data as Record<string, unknown>)
+  const endpointPath = fillPathPattern(contract.pathPattern, transport.pathParams)
+  const created = await createProxyRequest(agentOpaqueToken, {
+    endpoint: endpointPath,
+    method: contract.httpMethod,
+    ...(Object.keys(transport.query).length > 0 ? { query: transport.query } : {}),
+    ...(Object.keys(transport.body).length > 0 ? { body: transport.body } : {}),
+    ...(envelope.threadId ? { threadId: envelope.threadId } : {}),
+    ...(envelope.threadType ? { threadType: envelope.threadType } : {})
+  })
+
+  if (!created.response) {
+    const errorStatus = created.errorStatus ?? 500
+    const nextAction: StructuredError["payload"]["nextAction"] =
+      errorStatus === 403 || errorStatus === 404 ? "refresh_operations" : "stop"
+    return {
+      statusCode: errorStatus,
+      payload: {
+        code: errorStatus === 401 ? "auth_error" : "operation_submit_failed",
+        message: created.errorMessage ?? "Failed to submit operation request",
+        errorClass: errorStatus === 401 ? "auth_error" : "execution_error",
+        recoverable: nextAction !== "stop",
+        nextAction,
+        currentSchemaSetHash: catalog.schemaSetHash
+      }
+    }
+  }
+
+  return {
+    statusCode: 200,
+    payload: created.response as unknown as Record<string, unknown>
+  }
+}
+
+export async function pollOperationRequest(agentOpaqueToken: string, requestId: string) {
+  return getProxyRequestResult(agentOpaqueToken, requestId)
+}

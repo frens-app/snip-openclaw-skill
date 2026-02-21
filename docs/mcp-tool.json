@@ -1,34 +1,42 @@
 {
-  "name": "snip_proxy",
-  "description": "Proxy API requests through the user's Snip permission layer. Submit with POST /v1/proxy-requests, then poll GET /v1/proxy-requests/{requestId}.",
+  "name": "snip_operations_v3",
+  "description": "Execute token-allowed semantic operations through Snip v3. Submit with POST /v3/operation-requests, then poll GET /v3/operation-requests/{requestId}.",
   "auth": {
     "type": "bearer",
     "instructions": "Use the user's Snip token in Authorization: Bearer snip_..."
   },
   "endpoints": {
-    "permissions": {
+    "operations": {
       "method": "GET",
-      "path": "/v1/proxy-requests/permissions",
-      "description": "List token permissions, approval modes, and expirations"
+      "path": "/v3/operations",
+      "description": "List token-allowed operations plus schemaSetHash and cache TTL"
     },
-    "proxySubmit": {
+    "operationDetail": {
+      "method": "GET",
+      "path": "/v3/operations/{operationKey}",
+      "description": "Fetch input and response schema for one operation"
+    },
+    "operationSubmit": {
       "method": "POST",
-      "path": "/v1/proxy-requests",
-      "description": "Submit a proxied API call through Snip"
+      "path": "/v3/operation-requests",
+      "description": "Submit a semantic operation request (operationKey + input)"
     },
-    "proxyResult": {
+    "operationResult": {
       "method": "GET",
-      "path": "/v1/proxy-requests/{requestId}",
+      "path": "/v3/operation-requests/{requestId}",
       "description": "Poll submitted request status and retrieve terminal result"
     }
   },
   "parameters": {
-    "endpoint": "API path to call, e.g. /gmail/v1/users/me/messages",
-    "method": "HTTP method (GET, POST, PUT, DELETE)",
-    "body": "Optional JSON request body",
-    "query": "Optional query parameters",
+    "operationKey": "provider:operation key, e.g. google-calendar:events.insert",
+    "input": "Operation-specific typed fields from OpenAPI schema",
+    "clientSchemaSetHash": "Optional schema hash from GET /v3/operations for cache mismatch detection",
     "threadId": "Optional conversation/thread id",
     "threadType": "Optional thread type"
+  },
+  "recovery": {
+    "schemaMismatch": "If currentSchemaSetHash differs from clientSchemaSetHash, refresh GET /v3/operations and retry once",
+    "missingFields": "If response includes missingFields, ask user for those fields before retry"
   },
   "timeoutBehavior": "Submitted requests include pollTimeoutSeconds and should be polled using pollAgainAfterSeconds until status is terminal."
 }

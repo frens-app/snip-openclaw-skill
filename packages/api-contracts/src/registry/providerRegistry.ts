@@ -67,6 +67,7 @@ export type ProviderRegistryEntry = {
       | "querySchemaId"
       | "responseSchemaId"
       | "pathParamsSchemaId"
+      | "operationArgsSchemaId"
     > & {
       slug: string
     }
@@ -91,6 +92,7 @@ export const PROVIDER_REGISTRY: ProviderRegistryEntry[] = PROVIDER_METADATA.map(
       requestBodySchemaId: contract.requestBodySchemaId,
       querySchemaId: contract.querySchemaId,
       responseSchemaId: contract.responseSchemaId,
-      pathParamsSchemaId: contract.pathParamsSchemaId
+      pathParamsSchemaId: contract.pathParamsSchemaId,
+      operationArgsSchemaId: contract.operationArgsSchemaId
     }))
 }))

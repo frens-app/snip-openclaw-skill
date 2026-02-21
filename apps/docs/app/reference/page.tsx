@@ -1,7 +1,7 @@
-import { fetchLlmDocsV2 } from "../../lib/docs"
+import { fetchLlmDocsV3 } from "../../lib/docs"
 
 export default async function ReferencePage() {
-  const docs = await fetchLlmDocsV2()
+  const docs = await fetchLlmDocsV3()
 
   return (
     <main className="container">
@@ -14,15 +14,18 @@ export default async function ReferencePage() {
       </section>
 
       <section className="card" style={{ marginBottom: 12 }}>
-        <h2 style={{ marginTop: 0 }}>Core Endpoints (v2)</h2>
+        <h2 style={{ marginTop: 0 }}>Core Endpoints (v3)</h2>
         <p className="code">
-          {docs.endpoints.proxySubmit.method} {docs.endpoints.proxySubmit.path}
+          {docs.endpoints.operations.method} {docs.endpoints.operations.path}
         </p>
         <p className="code">
-          {docs.endpoints.proxyResult.method} {docs.endpoints.proxyResult.path}
+          {docs.endpoints.operationDetail.method} {docs.endpoints.operationDetail.path}
         </p>
         <p className="code">
-          {docs.endpoints.permissions.method} {docs.endpoints.permissions.path}
+          {docs.endpoints.operationSubmit.method} {docs.endpoints.operationSubmit.path}
+        </p>
+        <p className="code">
+          {docs.endpoints.operationResult.method} {docs.endpoints.operationResult.path}
         </p>
         <p className="code">
           {docs.endpoints.openApi.method} {docs.endpoints.openApi.path}
@@ -32,26 +35,28 @@ export default async function ReferencePage() {
       <section className="card" style={{ marginBottom: 12 }}>
         <h2 style={{ marginTop: 0 }}>Schema References</h2>
         <p className="code">
-          Proxy submit request: {docs.endpoints.proxySubmit.requestSchemaId}
+          Operation submit request: {docs.endpoints.operationSubmit.requestSchemaId}
         </p>
         <p className="code">
-          Proxy submit response: {docs.endpoints.proxySubmit.responseSchemaId}
+          Operation submit response: {docs.endpoints.operationSubmit.responseSchemaId}
         </p>
         <p className="code">
-          Proxy poll response: {docs.endpoints.proxyResult.responseSchemaId}
-        </p>
-        <p className="code">
-          Permissions response: {docs.endpoints.permissions.responseSchemaId}
+          Operation poll response: {docs.endpoints.operationResult.responseSchemaId}
         </p>
       </section>
 
       <section className="card" style={{ marginBottom: 12 }}>
-        <h2 style={{ marginTop: 0 }}>Behavior</h2>
+        <h2 style={{ marginTop: 0 }}>Behavior and Recovery</h2>
         <p>
           Approval wait timeout: <strong>{docs.behaviors.approvals.manualModeTimeoutSeconds}s</strong>
         </p>
         <ul>
           {docs.behaviors.approvals.notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+        <ul>
+          {docs.behaviors.schemaRefresh.notes.map((note) => (
             <li key={note}>{note}</li>
           ))}
         </ul>
@@ -70,10 +75,13 @@ export default async function ReferencePage() {
                 {api.endpoints.map((endpoint) => (
                   <div key={`${api.apiSlug}-${endpoint.endpointSlug}`} className="code">
                     <div>
-                      <strong>{endpoint.httpMethod}</strong> {endpoint.pathPattern}
+                      <strong>{endpoint.operationKey}</strong>
                     </div>
                     <div>
-                      {endpoint.operationType} · {endpoint.defaultApprovalMode}
+                      {endpoint.httpMethod} {endpoint.pathPattern}
+                    </div>
+                    <div>
+                      {endpoint.operationType} · {endpoint.defaultApprovalMode} · args={endpoint.operationArgsSchemaId}
                     </div>
                     <div>
                       reqBody={endpoint.requestBodySchemaId ?? "none"} query={endpoint.querySchemaId ?? "none"}

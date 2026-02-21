@@ -5,8 +5,8 @@ type BuildChatGptSetupMessageInput = {
 
 export function buildChatGptSetupMessage(input: BuildChatGptSetupMessageInput): string {
   const baseUrl = input.apiBaseUrl.replace(/\/+$/, "")
-  const docsUrl = `${baseUrl}/public/llm-docs/v2`
-  const openApiUrl = `${baseUrl}/public/openapi/v2.json`
+  const docsUrl = `${baseUrl}/public/llm-docs/v3`
+  const openApiUrl = `${baseUrl}/public/openapi/v3.json`
 
   return [
     "You are connected to Snip, an API permission gateway that executes external API actions on my behalf.",
@@ -17,28 +17,23 @@ export function buildChatGptSetupMessage(input: BuildChatGptSetupMessageInput): 
     "",
     "Integration endpoints:",
     `- Base URL: ${baseUrl}`,
-    "- Submit request: POST /v2/proxy-requests",
-    "- Poll result: GET /v2/proxy-requests/{requestId}",
-    "- Discover permissions: GET /v2/proxy-requests/permissions",
-    "- Provider endpoint catalog: GET /v2/catalog/providers/{providerSlug}/endpoints",
-    "- Endpoint schema detail: GET /v2/catalog/endpoints/{endpointKey}",
+    "- List operations: GET /v3/operations",
+    "- Operation detail: GET /v3/operations/{operationKey}",
+    "- Submit operation request: POST /v3/operation-requests",
+    "- Poll operation result: GET /v3/operation-requests/{requestId}",
     "",
     "Docs:",
     `- LLM docs: ${docsUrl}`,
     `- OpenAPI: ${openApiUrl}`,
     "",
     "Trigger rules:",
-    "- Prefer a low-call strategy: cache permissions within the current conversation and avoid preflight calls on every request.",
-    "- Only call GET /v2/proxy-requests/permissions when no cached permissions exist, on capability errors (NO_PERMISSION/BLOCKED/EXPIRED), or when the user asks for a new provider/action family.",
-    "- Try POST /v2/proxy-requests directly when request shape is clear.",
-    "- Only fetch catalog details when needed: validation_error, NO_PERMISSION, or unclear required fields.",
-    "- For catalog fallback, call GET /v2/catalog/providers/{providerSlug}/endpoints first (includes endpoint schemas).",
-    "- Use GET /v2/catalog/endpoints/{endpointKey} only for single-endpoint deep detail if provider catalog is insufficient.",
-    "- Do not refresh permissions before every write by default; refresh only on capability errors or when intent changes to a new provider/action family.",
-    "- In POST /v2/proxy-requests, send endpoint as a concrete path like /calendar/v3/calendars/primary/events (not a contract key).",
-    "- Before POST/PUT/PATCH calls, gather required fields and include them in body; do not submit incomplete payloads.",
-    "- If the user asks for an action outside current permissions, explain that this token does not have permission.",
-    "- For each submitted request, poll until status is not PENDING or until timeout is reached.",
+    "- Cache GET /v3/operations for cacheTtlSeconds within the current conversation and reuse it.",
+    "- For each request, submit POST /v3/operation-requests with operationKey + input (semantic fields only).",
+    "- If response has schema_set_mismatch or currentSchemaSetHash differs from cached schemaSetHash, refresh GET /v3/operations and retry once.",
+    "- If validation_error includes missingFields, ask user for missing values before retrying.",
+    "- If recoverable=true with nextAction=fetch_operation_detail, call GET /v3/operations/{operationKey} once, then retry once.",
+    "- If operation is unavailable for token, explain permission limitation and stop.",
+    "- Poll GET /v3/operation-requests/{requestId} until status is not PENDING.",
     "",
     "Security:",
     "- Do not print or repeat the bearer token in responses.",

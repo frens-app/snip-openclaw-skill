@@ -1,79 +1,29 @@
-export type LlmDocs = {
+export type LlmDocsV3 = {
   name: string
   version: string
   description: string
   apiBaseUrl: string
   endpoints: {
-    proxySubmit: {
-      method: string
-      path: string
-    }
-    proxyResult: {
-      method: string
-      path: string
-    }
-    permissions: {
+    operations: {
       method: string
       path: string
       description: string
     }
-  }
-  behaviors: {
-    approvals: {
-      manualModeTimeoutSeconds: number
-      notes: string[]
-    }
-    resultCodes: string[]
-  }
-  supportedApis: {
-    apiName: string
-    apiSlug: string
-    baseUrl: string
-    endpoints: {
-      endpointSlug: string
-      httpMethod?: string | null
+    operationDetail: {
       method: string
-      pathPattern: string
-      operationType?: string
-      dangerLevel: string
-      defaultApprovalMode: string
-      description: string | null
-    }[]
-  }[]
-}
-
-export type LlmDocsV2 = {
-  name: string
-  version: string
-  description: string
-  apiBaseUrl: string
-  endpoints: {
-    proxySubmit: {
+      path: string
+      description: string
+    }
+    operationSubmit: {
       method: string
       path: string
       requestSchemaId: string
       responseSchemaId: string
     }
-    proxyResult: {
+    operationResult: {
       method: string
       path: string
       responseSchemaId: string
-    }
-    permissions: {
-      method: string
-      path: string
-      responseSchemaId: string
-      description: string
-    }
-    catalogProviderEndpoints: {
-      method: string
-      path: string
-      description: string
-    }
-    catalogEndpointDetail: {
-      method: string
-      path: string
-      description: string
     }
     openApi: {
       method: string
@@ -85,6 +35,9 @@ export type LlmDocsV2 = {
       manualModeTimeoutSeconds: number
       notes: string[]
     }
+    schemaRefresh: {
+      notes: string[]
+    }
   }
   supportedApis: {
     apiName: string
@@ -94,6 +47,7 @@ export type LlmDocsV2 = {
     defaultExecutionLocation: string
     defaultAuthorityMode: string
     endpoints: {
+      operationKey: string
       endpointSlug: string
       httpMethod: string
       pathPattern: string
@@ -106,6 +60,7 @@ export type LlmDocsV2 = {
       requestBodySchemaId: string | null
       querySchemaId: string | null
       pathParamsSchemaId: string | null
+      operationArgsSchemaId: string
       responseSchemaId: string
     }[]
   }[]
@@ -113,28 +68,15 @@ export type LlmDocsV2 = {
 
 const fallbackApiBaseUrl = "http://localhost:3001"
 
-export async function fetchLlmDocs(): Promise<LlmDocs> {
+export async function fetchLlmDocsV3(): Promise<LlmDocsV3> {
   const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? fallbackApiBaseUrl
-  const response = await fetch(`${apiBaseUrl}/public/llm-docs/v1`, {
+  const response = await fetch(`${apiBaseUrl}/public/llm-docs/v3`, {
     cache: "no-store"
   })
 
   if (!response.ok) {
-    throw new Error(`Failed to load docs (${response.status})`)
+    throw new Error(`Failed to load docs v3 (${response.status})`)
   }
 
-  return (await response.json()) as LlmDocs
-}
-
-export async function fetchLlmDocsV2(): Promise<LlmDocsV2> {
-  const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? fallbackApiBaseUrl
-  const response = await fetch(`${apiBaseUrl}/public/llm-docs/v2`, {
-    cache: "no-store"
-  })
-
-  if (!response.ok) {
-    throw new Error(`Failed to load docs v2 (${response.status})`)
-  }
-
-  return (await response.json()) as LlmDocsV2
+  return (await response.json()) as LlmDocsV3
 }

@@ -189,7 +189,7 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
           approvalMode: permission.approvalMode,
           expiresAt: permission.expiresAt
         })),
-        setupMessageVersion: "v2-stable-runtime-permissions",
+        setupMessageVersion: "v3-operation-runtime",
         chatgptSetupMessage: buildChatGptSetupMessage({
           apiBaseUrl: config.apiBaseUrl,
           tokenLabel: created.label
@@ -319,7 +319,7 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
           method: request.httpMethod ?? "ACTION",
           httpMethod: request.httpMethod
         })),
-        setupMessageVersion: "v2-stable-runtime-permissions",
+        setupMessageVersion: "v3-operation-runtime",
         chatgptSetupMessage: buildChatGptSetupMessage({
           apiBaseUrl: config.apiBaseUrl,
           tokenLabel: token.label

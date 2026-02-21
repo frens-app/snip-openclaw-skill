@@ -299,6 +299,8 @@ export function listContractSchemas(): Array<{ schemaId: string; schema: ZodType
   const schemas: Array<{ schemaId: string; schema: ZodTypeAny }> = []
 
   for (const contract of ENDPOINT_CONTRACTS) {
+    schemas.push({ schemaId: contract.operationArgsSchemaId, schema: contract.operationArgsSchema })
+
     if (contract.querySchemaId && contract.querySchema) {
       schemas.push({ schemaId: contract.querySchemaId, schema: contract.querySchema })
     }

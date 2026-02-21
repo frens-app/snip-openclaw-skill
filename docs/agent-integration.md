@@ -1,6 +1,12 @@
-# Snip Agent Integration
+# Snip Agent Integration (V3)
 
-Snip is an API permission gateway for AI agents. Agents submit requests to `/v1/proxy-requests` with an opaque token (`snip_...`) and poll the request ID for completion.
+Snip v3 exposes semantic operation execution for agents:
+
+- Discover allowed operations for the current token.
+- Submit `operationKey + input` (semantic fields).
+- Poll for terminal result.
+
+Provider transport details (path/query/body mapping) are internal to Snip.
 
 ## Base URL
 
@@ -9,72 +15,77 @@ Snip is an API permission gateway for AI agents. Agents submit requests to `/v1/
 
 ## Authentication
 
-Pass the agent token in the `Authorization` header:
+Use bearer auth with an opaque Snip token:
 
 ```bash
 Authorization: Bearer snip_xxxxxxxxxxxxxxxxx
 ```
 
-## 1) Discover permissions first
+## 1) List allowed operations
 
-`GET /v1/proxy-requests/permissions`
+`GET /v3/operations`
 
 ```bash
-curl -X GET "https://api.gateway.app/v1/proxy-requests/permissions" \
+curl -X GET "https://api.gateway.app/v3/operations" \
   -H "Authorization: Bearer snip_your_agent_token"
 ```
 
-### Response
+Response includes:
 
-```json
-{
-  "agentLabel": "Claude - work assistant",
-  "platform": "claude",
-  "tokenExpiresAt": null,
-  "permissions": [
-    {
-      "apiName": "Google Gmail",
-      "apiSlug": "google-gmail",
-      "endpointSlug": "messages.list",
-      "endpointDescription": "List Gmail messages for a user",
-      "method": "GET",
-      "approvalMode": "AUTO",
-      "permissionExpiresAt": null
-    }
-  ]
-}
+- `operations[]` (token-scoped capabilities)
+- `schemaSetHash` (contract set fingerprint)
+- `cacheTtlSeconds` (refresh cadence guidance)
+
+## 2) Optional per-operation detail
+
+`GET /v3/operations/{operationKey}`
+
+```bash
+curl -X GET "https://api.gateway.app/v3/operations/google-calendar:events.insert" \
+  -H "Authorization: Bearer snip_your_agent_token"
 ```
 
-## 2) Submit proxied request
+Use this when you need exact input/response schema during recovery.
 
-`POST /v1/proxy-requests`
+## 3) Submit operation request
+
+`POST /v3/operation-requests`
 
 ### Request body
 
 ```json
 {
-  "endpoint": "/gmail/v1/users/me/messages",
-  "method": "GET",
-  "query": {
-    "maxResults": "5"
+  "operationKey": "google-calendar:events.insert",
+  "input": {
+    "calendarId": "primary",
+    "summary": "Lunch with Leon",
+    "start": {
+      "dateTime": "2026-02-21T12:00:00-08:00",
+      "timeZone": "America/Los_Angeles"
+    },
+    "end": {
+      "dateTime": "2026-02-21T13:00:00-08:00",
+      "timeZone": "America/Los_Angeles"
+    }
   },
-  "threadId": "conversation-123",
-  "threadType": "conversation"
+  "clientSchemaSetHash": "optional-last-known-hash"
 }
 ```
 
 ### Example curl
 
 ```bash
-curl -X POST "https://api.gateway.app/v1/proxy-requests" \
+curl -X POST "https://api.gateway.app/v3/operation-requests" \
   -H "Authorization: Bearer snip_your_agent_token" \
   -H "Content-Type: application/json" \
   -d '{
-    "endpoint": "/gmail/v1/users/me/messages",
-    "method": "GET",
-    "query": { "maxResults": "5" },
-    "threadId": "conv_01",
-    "threadType": "conversation"
+    "operationKey": "google-calendar:events.insert",
+    "input": {
+      "calendarId": "primary",
+      "summary": "Lunch with Leon",
+      "start": {"dateTime":"2026-02-21T12:00:00-08:00","timeZone":"America/Los_Angeles"},
+      "end": {"dateTime":"2026-02-21T13:00:00-08:00","timeZone":"America/Los_Angeles"}
+    }
   }'
 ```
 
@@ -89,72 +100,29 @@ curl -X POST "https://api.gateway.app/v1/proxy-requests" \
 }
 ```
 
-## 3) Poll request result
+## 4) Poll operation result
 
-`GET /v1/proxy-requests/{requestId}`
+`GET /v3/operation-requests/{requestId}`
 
 ```bash
-curl -X GET "https://api.gateway.app/v1/proxy-requests/ab12cd34-..." \
+curl -X GET "https://api.gateway.app/v3/operation-requests/ab12cd34-..." \
   -H "Authorization: Bearer snip_your_agent_token"
 ```
 
-### Pending response
+## Recovery contract
 
-```json
-{
-  "status": "PENDING",
-  "pollAgainAfterSeconds": 2
-}
-```
+Validation/capability errors are machine-readable and include:
 
-### Terminal response
+- `code`
+- `errorClass`
+- `recoverable`
+- `nextAction`
+- `missingFields[]` (when applicable)
+- `currentSchemaSetHash` (when applicable)
 
-```json
-{
-  "status": "SUCCESS",
-  "pollAgainAfterSeconds": 0,
-  "result": {
-    "requestUrl": "https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=5",
-    "responseBody": {
-      "messages": []
-    },
-    "resultReason": "Request completed successfully",
-    "userContext": "I like to proofread emails before sending"
-  }
-}
-```
+Recommended recovery policy:
 
-## Polling algorithm (recommended)
-
-1. Submit with `POST /v1/proxy-requests`.
-2. Poll `GET /v1/proxy-requests/{requestId}` until `status != PENDING`.
-3. Sleep `pollAgainAfterSeconds` between polls.
-4. Stop polling after `pollTimeoutSeconds` from submit.
-5. Treat returned terminal status as final result.
-
-## Result/status codes
-
-- `PENDING`: Request accepted and not yet complete.
-- `SUCCESS`: Upstream API call succeeded.
-- `USER_DECLINED`: User denied the approval request.
-- `NO_PERMISSION`: Agent token has no matching endpoint permission.
-- `BLOCKED`: Permission exists but mode is `BLOCK`.
-- `RATE_LIMITED`: Token exceeded `maxRequestsPerHour`.
-- `EXPIRED`: Token or endpoint permission expired/revoked.
-- `UPSTREAM_ERROR`: Upstream call failed or credentials became unusable.
-- `TIMEOUT`: Request did not complete within the timeout window.
-
-## Supported initial endpoint registry
-
-### Google Gmail
-- `GET /gmail/v1/users/{userId}/messages` (`messages.list`)
-- `GET /gmail/v1/users/{userId}/messages/{messageId}` (`messages.get`)
-- `POST /gmail/v1/users/{userId}/messages/send` (`messages.send`)
-- `POST /gmail/v1/users/{userId}/messages/{messageId}/trash` (`messages.trash`)
-
-### Google Calendar
-- `GET /calendar/v3/calendars/{calendarId}/events` (`events.list`)
-- `GET /calendar/v3/calendars/{calendarId}/events/{eventId}` (`events.get`)
-- `POST /calendar/v3/calendars/{calendarId}/events` (`events.insert`)
-- `PUT /calendar/v3/calendars/{calendarId}/events/{eventId}` (`events.update`)
-- `DELETE /calendar/v3/calendars/{calendarId}/events/{eventId}` (`events.delete`)
+1. If schema hash mismatches, refresh `GET /v3/operations` and retry once.
+2. If `missingFields` exists, ask user for missing inputs.
+3. If `nextAction=fetch_operation_detail`, fetch `GET /v3/operations/{operationKey}` and retry once.
+4. Cap automated retries at one retry per request.
