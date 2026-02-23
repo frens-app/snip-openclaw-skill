@@ -210,7 +210,7 @@ struct HomeView: View {
 
   @ViewBuilder
   private func approvalSheet(for approval: ApprovalRequestDTO) -> some View {
-    VStack(alignment: .center, spacing: 16) {
+    VStack(alignment: .center, spacing: 12) {
       Capsule()
         .fill(Color.secondary.opacity(0.25))
         .frame(width: 36, height: 5)
@@ -236,69 +236,90 @@ struct HomeView: View {
         .foregroundStyle(.secondary)
         .padding(.top, -4)
 
-      VStack(alignment: .leading, spacing: 12) {
-        VStack(alignment: .leading, spacing: 6) {
-          Text("Permission requested")
-            .font(.caption.weight(.semibold))
+      ScrollView {
+        VStack(alignment: .leading, spacing: 12) {
+          VStack(alignment: .leading, spacing: 6) {
+            Text("Permission requested")
+              .font(.caption.weight(.semibold))
+              .foregroundStyle(.secondary)
+            Text(approval.permissionSummary)
+              .font(.subheadline.weight(.bold))
+              .foregroundStyle(.primary)
+              .lineLimit(3)
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+
+          Text("Requested \(approval.createdAt, style: .relative)")
+            .font(.caption)
             .foregroundStyle(.secondary)
-          Text(approval.permissionSummary)
-            .font(.subheadline.weight(.bold))
-            .foregroundStyle(.primary)
-            .lineLimit(3)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
 
-        Text("Requested \(approval.createdAt, style: .relative)")
-          .font(.caption)
-          .foregroundStyle(.secondary)
+          if approval.status != "PENDING" {
+            Text("Status: \(approvalStatusLabel(approval.status))")
+              .font(.subheadline.weight(.semibold))
+              .foregroundStyle(.secondary)
+          }
 
-        if approval.status != "PENDING" {
-          Text("Status: \(approvalStatusLabel(approval.status))")
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.secondary)
-        }
+          RequestPreview(approval: approval)
 
-        if let requestBody = approval.requestBodyPretty {
-          Button {
-            withAnimation(.easeInOut(duration: 0.2)) {
-              isRequestBodyExpanded.toggle()
+          if let requestBody = approval.requestBodyPretty {
+            Button {
+              withAnimation(.easeInOut(duration: 0.2)) {
+                isRequestBodyExpanded.toggle()
+              }
+            } label: {
+              HStack(spacing: 8) {
+                Image(systemName: isRequestBodyExpanded ? "chevron.down" : "chevron.right")
+                  .font(.caption.weight(.semibold))
+                  .foregroundStyle(.secondary)
+                Text(isRequestBodyExpanded ? "Hide request details" : "Show request details")
+                  .font(.subheadline.weight(.semibold))
+                  .foregroundStyle(.primary)
+                Spacer()
+              }
             }
-          } label: {
-            HStack(spacing: 8) {
-              Image(systemName: isRequestBodyExpanded ? "chevron.down" : "chevron.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-              Text(isRequestBodyExpanded ? "Hide request details" : "Show request details")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.primary)
-              Spacer()
+            .buttonStyle(.plain)
+
+            if isRequestBodyExpanded {
+              ScrollView {
+                Text(requestBody)
+                  .font(.system(.footnote, design: .monospaced))
+                  .foregroundStyle(.primary)
+                  .textSelection(.enabled)
+                  .frame(maxWidth: .infinity, alignment: .leading)
+              }
+              .frame(maxHeight: 170)
+              .padding(12)
+              .background(Color(.secondarySystemBackground))
+              .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
           }
-          .buttonStyle(.plain)
-
-          if isRequestBodyExpanded {
-            ScrollView {
-              Text(requestBody)
-                .font(.system(.footnote, design: .monospaced))
-                .foregroundStyle(.primary)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(maxHeight: 170)
-            .padding(12)
-            .background(Color(.secondarySystemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-          }
         }
+        .padding(16)
+        .background(Color(.systemGray6).opacity(0.7))
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
       }
-      .padding(16)
-      .background(Color(.systemGray6).opacity(0.7))
-      .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+    .safeAreaInset(edge: .bottom) {
+      approvalSheetActions(for: approval)
+        .padding(.horizontal, 20)
+        .padding(.top, 8)
+        .padding(.bottom, 12)
+        .background(.ultraThinMaterial)
+    }
+    .padding(.horizontal, 20)
+    .presentationDetents([.medium, .large])
+    .presentationDragIndicator(.hidden)
+  }
 
+  @ViewBuilder
+  private func approvalSheetActions(for approval: ApprovalRequestDTO) -> some View {
+    VStack(spacing: 10) {
       if let approvalDecisionError {
         Text(approvalDecisionError)
           .font(.footnote.weight(.semibold))
           .foregroundStyle(.red)
+          .frame(maxWidth: .infinity, alignment: .leading)
       }
 
       if approval.status != "PENDING" {
@@ -313,11 +334,11 @@ struct HomeView: View {
         .foregroundStyle(.white)
         .background(Color(red: 0.10, green: 0.41, blue: 0.95))
         .clipShape(Capsule())
-        .padding(.top, 2)
       } else if !approval.canApproveOnThisDevice {
         Text(approval.approvalUnavailableReason ?? "This request cannot be approved on this device.")
           .font(.footnote.weight(.semibold))
           .foregroundStyle(.secondary)
+          .frame(maxWidth: .infinity, alignment: .leading)
 
         Button {
           selectedApproval = nil
@@ -330,7 +351,6 @@ struct HomeView: View {
         .foregroundStyle(.white)
         .background(Color(red: 0.10, green: 0.41, blue: 0.95))
         .clipShape(Capsule())
-        .padding(.top, 2)
       } else {
         HStack(spacing: 12) {
           Button {
@@ -369,14 +389,8 @@ struct HomeView: View {
           .clipShape(Capsule())
           .disabled(isSubmittingApprovalDecision)
         }
-        .padding(.top, 2)
       }
-
-      Spacer(minLength: 0)
     }
-    .padding(.horizontal, 20)
-    .presentationDetents([.medium, .large])
-    .presentationDragIndicator(.hidden)
   }
 
   @ViewBuilder
@@ -766,6 +780,329 @@ struct HomeView: View {
     } catch {
       approvalDecisionError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
     }
+  }
+}
+
+private struct RequestPreview: View {
+  let approval: ApprovalRequestDTO
+
+  var body: some View {
+    if shouldUseGoogleCalendarPreview {
+      GoogleCalendarRequestPreview(approval: approval)
+    } else {
+      DefaultRequestPreview(approval: approval)
+    }
+  }
+
+  private var shouldUseGoogleCalendarPreview: Bool {
+    if approval.endpointContractKey == "google-calendar:events.insert" {
+      return true
+    }
+    guard approval.method.uppercased() == "POST", let requestUrl = approval.requestUrl else {
+      return false
+    }
+    return requestUrl.contains("/calendar/v3/calendars/") && requestUrl.contains("/events")
+  }
+}
+
+private struct DefaultRequestPreview: View {
+  let approval: ApprovalRequestDTO
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      Text("Request Preview")
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(.secondary)
+
+      Text(endpointDescription)
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(.primary)
+
+      VStack(alignment: .leading, spacing: 6) {
+        Text("Parameters")
+          .font(.caption.weight(.semibold))
+          .foregroundStyle(.secondary)
+
+        if parameters.isEmpty {
+          Text("No parameters were provided.")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        } else {
+          ForEach(Array(parameters.enumerated()), id: \.offset) { _, parameter in
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+              Text(parameter.name)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.primary)
+              Text(parameter.value)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+              Spacer(minLength: 0)
+            }
+          }
+        }
+      }
+    }
+    .padding(12)
+    .background(Color(.secondarySystemBackground))
+    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+  }
+
+  private var endpointDescription: String {
+    let actionSummary = approval.actionSummary?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    if !actionSummary.isEmpty {
+      return actionSummary
+    }
+    return "\(approval.method.uppercased()) \(approval.endpoint)"
+  }
+
+  private var parameters: [(name: String, value: String)] {
+    var rows: [(String, String)] = []
+
+    if let requestUrl = approval.requestUrl, let components = URLComponents(string: requestUrl) {
+      for item in components.queryItems ?? [] {
+        rows.append(("query.\(item.name)", item.value ?? ""))
+      }
+    }
+
+    if let body = approval.requestBodyValue?.anyValue as? [String: Any] {
+      for (key, value) in body.sorted(by: { $0.key < $1.key }) {
+        rows.append((key, stringify(value)))
+      }
+    }
+
+    return Array(rows.prefix(8))
+  }
+
+  private func stringify(_ value: Any) -> String {
+    switch value {
+    case let string as String:
+      return string
+    case let number as NSNumber:
+      return number.stringValue
+    case let dict as [String: Any]:
+      return "{\(dict.keys.sorted().joined(separator: ", "))}"
+    case let array as [Any]:
+      return "[\(array.count) item\(array.count == 1 ? "" : "s")]"
+    default:
+      return String(describing: value)
+    }
+  }
+}
+
+private struct GoogleCalendarRequestPreview: View {
+  let approval: ApprovalRequestDTO
+
+  var body: some View {
+    if let event = eventPayload {
+      VStack(alignment: .leading, spacing: 12) {
+        HStack(spacing: 8) {
+          Image(systemName: "calendar")
+            .foregroundStyle(Color(red: 0.10, green: 0.41, blue: 0.95))
+          Text("Google Calendar")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
+        }
+
+        HStack(spacing: 12) {
+          VStack(spacing: 2) {
+            Text(event.month)
+              .font(.caption2.weight(.semibold))
+              .foregroundStyle(.white.opacity(0.95))
+            Text(event.day)
+              .font(.title3.weight(.bold))
+              .foregroundStyle(.white)
+          }
+          .frame(width: 56, height: 56)
+          .background(Color(red: 0.10, green: 0.41, blue: 0.95))
+          .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+          VStack(alignment: .leading, spacing: 4) {
+            Text(event.title)
+              .font(.headline.weight(.semibold))
+              .foregroundStyle(.primary)
+              .lineLimit(2)
+            Text(event.timeRange)
+              .font(.footnote.weight(.semibold))
+              .foregroundStyle(Color(red: 0.10, green: 0.41, blue: 0.95))
+            if let location = event.location, !location.isEmpty {
+              Text(location)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
+          }
+          Spacer(minLength: 0)
+        }
+
+        if let description = event.description, !description.isEmpty {
+          Text(description)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .lineLimit(2)
+        }
+
+        if event.attendeeCount > 0 {
+          Label("\(event.attendeeCount) attendee\(event.attendeeCount == 1 ? "" : "s")", systemImage: "person.2.fill")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+      }
+      .padding(12)
+      .background(
+        LinearGradient(
+          colors: [Color(red: 0.95, green: 0.97, blue: 1.0), Color(.secondarySystemBackground)],
+          startPoint: .topLeading,
+          endPoint: .bottomTrailing
+        )
+      )
+      .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+      .overlay(
+        RoundedRectangle(cornerRadius: 14, style: .continuous)
+          .stroke(Color(red: 0.75, green: 0.84, blue: 1.0), lineWidth: 1)
+      )
+    } else {
+      DefaultRequestPreview(approval: approval)
+    }
+  }
+
+  private var eventPayload: CalendarEventPreviewPayload? {
+    guard let body = approval.requestBodyValue?.anyValue as? [String: Any] else {
+      return nil
+    }
+
+    let startValue = dateString(from: body["start"])
+    let endValue = dateString(from: body["end"])
+
+    return CalendarEventPreviewPayload(
+      title: (body["summary"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty ?? "New event",
+      description: body["description"] as? String,
+      location: body["location"] as? String,
+      day: dayLabel(from: startValue),
+      month: monthLabel(from: startValue),
+      timeRange: timeRangeLabel(start: startValue, end: endValue),
+      attendeeCount: (body["attendees"] as? [Any])?.count ?? 0
+    )
+  }
+
+  private func dateString(from value: Any?) -> String? {
+    guard let dict = value as? [String: Any] else {
+      return nil
+    }
+    if let dateTime = dict["dateTime"] as? String, !dateTime.isEmpty {
+      return dateTime
+    }
+    if let date = dict["date"] as? String, !date.isEmpty {
+      return date
+    }
+    return nil
+  }
+
+  private func monthLabel(from isoValue: String?) -> String {
+    guard let date = parseDate(isoValue) else {
+      return "DATE"
+    }
+    return monthFormatter.string(from: date).uppercased()
+  }
+
+  private func dayLabel(from isoValue: String?) -> String {
+    guard let date = parseDate(isoValue) else {
+      return "--"
+    }
+    return dayFormatter.string(from: date)
+  }
+
+  private func timeRangeLabel(start: String?, end: String?) -> String {
+    guard let startDate = parseDate(start) else {
+      return "Time not provided"
+    }
+
+    if isAllDayDate(start), let end, isAllDayDate(end) {
+      return "All day"
+    }
+
+    let startText = timeFormatter.string(from: startDate)
+    if let endDate = parseDate(end) {
+      return "\(startText) – \(timeFormatter.string(from: endDate))"
+    }
+    return startText
+  }
+
+  private func isAllDayDate(_ value: String?) -> Bool {
+    guard let value else {
+      return false
+    }
+    return value.count == 10 && value.contains("-")
+  }
+
+  private func parseDate(_ value: String?) -> Date? {
+    guard let value, !value.isEmpty else {
+      return nil
+    }
+    if let date = iso8601WithFractional.date(from: value) {
+      return date
+    }
+    if let date = iso8601.date(from: value) {
+      return date
+    }
+    return ymdFormatter.date(from: value)
+  }
+
+  private var monthFormatter: DateFormatter {
+    let formatter = DateFormatter()
+    formatter.locale = .current
+    formatter.dateFormat = "MMM"
+    return formatter
+  }
+
+  private var dayFormatter: DateFormatter {
+    let formatter = DateFormatter()
+    formatter.locale = .current
+    formatter.dateFormat = "d"
+    return formatter
+  }
+
+  private var timeFormatter: DateFormatter {
+    let formatter = DateFormatter()
+    formatter.locale = .current
+    formatter.timeStyle = .short
+    formatter.dateStyle = .none
+    return formatter
+  }
+
+  private var iso8601: ISO8601DateFormatter {
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime]
+    return formatter
+  }
+
+  private var iso8601WithFractional: ISO8601DateFormatter {
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return formatter
+  }
+
+  private var ymdFormatter: DateFormatter {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.dateFormat = "yyyy-MM-dd"
+    return formatter
+  }
+
+  private struct CalendarEventPreviewPayload {
+    let title: String
+    let description: String?
+    let location: String?
+    let day: String
+    let month: String
+    let timeRange: String
+    let attendeeCount: Int
+  }
+}
+
+private extension String {
+  var nonEmpty: String? {
+    isEmpty ? nil : self
   }
 }
 
