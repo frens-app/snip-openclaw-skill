@@ -3,7 +3,7 @@
 Snip v3 exposes semantic operation execution for agents:
 
 - Discover allowed operations for the current token.
-- Submit `operationKey + input` (semantic fields).
+- Submit typed input to the operation-specific `submitPath`.
 - Poll for terminal result.
 
 Provider transport details (path/query/body mapping) are internal to Snip.
@@ -35,6 +35,7 @@ Response includes:
 - `operations[]` (token-scoped capabilities)
 - `schemaSetHash` (contract set fingerprint)
 - `cacheTtlSeconds` (refresh cadence guidance)
+- `operations[].submitPath` (operation-specific submit endpoint)
 
 ## 2) Optional per-operation detail
 
@@ -49,13 +50,12 @@ Use this when you need exact input/response schema during recovery.
 
 ## 3) Submit operation request
 
-`POST /v3/operation-requests`
+`POST {submitPath from GET /v3/operations}`
 
 ### Request body
 
 ```json
 {
-  "operationKey": "google-calendar:events.insert",
   "input": {
     "calendarId": "primary",
     "summary": "Lunch with Leon",
@@ -75,11 +75,10 @@ Use this when you need exact input/response schema during recovery.
 ### Example curl
 
 ```bash
-curl -X POST "https://api.gateway.app/v3/operation-requests" \
+curl -X POST "https://api.gateway.app/v3/operation-requests/google-calendar/events.insert" \
   -H "Authorization: Bearer snip_your_agent_token" \
   -H "Content-Type: application/json" \
   -d '{
-    "operationKey": "google-calendar:events.insert",
     "input": {
       "calendarId": "primary",
       "summary": "Lunch with Leon",

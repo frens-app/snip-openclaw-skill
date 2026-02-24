@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react"
 
 type OperationSummary = {
   operationKey: string
+  submitPath: string
   providerSlug: string
   providerName: string
   endpointSlug: string
@@ -163,6 +164,11 @@ export function TestClient() {
       setError("Select an operation first.")
       return
     }
+    const selectedOperationRecord = operations.find((operation) => operation.operationKey === selectedOperation)
+    if (!selectedOperationRecord) {
+      setError("Selected operation is unavailable.")
+      return
+    }
 
     let args: Record<string, unknown>
     try {
@@ -178,14 +184,13 @@ export function TestClient() {
     setStatusText("Submitting operation...")
 
     try {
-      const submitRes = await fetch(`${apiBaseUrl}/v3/operation-requests`, {
+      const submitRes = await fetch(`${apiBaseUrl}${selectedOperationRecord.submitPath}`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${trimmedToken}`,
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          operationKey: selectedOperation,
           input: args,
           clientSchemaSetHash: schemaSetHash || undefined
         })

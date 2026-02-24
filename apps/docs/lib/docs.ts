@@ -14,10 +14,14 @@ export type LlmDocsV3 = {
       path: string
       description: string
     }
-    operationSubmit: {
+    operationSubmitTemplate: {
       method: string
-      path: string
-      requestSchemaId: string
+      pathTemplate: string
+      requestBodyShape: {
+        required: string[]
+        optional: string[]
+      }
+      description: string
       responseSchemaId: string
     }
     operationResult: {
@@ -36,6 +40,9 @@ export type LlmDocsV3 = {
       notes: string[]
     }
     schemaRefresh: {
+      notes: string[]
+    }
+    routeSelection: {
       notes: string[]
     }
   }
@@ -62,6 +69,7 @@ export type LlmDocsV3 = {
       pathParamsSchemaId: string | null
       operationArgsSchemaId: string
       responseSchemaId: string
+      submitPath: string
     }[]
   }[]
 }

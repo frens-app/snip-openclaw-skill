@@ -1,6 +1,6 @@
 {
   "name": "snip_operations_v3",
-  "description": "Execute token-allowed semantic operations through Snip v3. Submit with POST /v3/operation-requests, then poll GET /v3/operation-requests/{requestId}.",
+  "description": "Execute token-allowed semantic operations through Snip v3. Use GET /v3/operations to discover submitPath for each operation, POST typed input to that submitPath, then poll GET /v3/operation-requests/{requestId}.",
   "auth": {
     "type": "bearer",
     "instructions": "Use the user's Snip token in Authorization: Bearer snip_..."
@@ -16,10 +16,10 @@
       "path": "/v3/operations/{operationKey}",
       "description": "Fetch input and response schema for one operation"
     },
-    "operationSubmit": {
+    "operationSubmitTemplate": {
       "method": "POST",
-      "path": "/v3/operation-requests",
-      "description": "Submit a semantic operation request (operationKey + input)"
+      "pathTemplate": "/v3/operation-requests/{providerSlug}/{endpointSlug}",
+      "description": "Submit semantic operation input to the selected operation submitPath"
     },
     "operationResult": {
       "method": "GET",
@@ -28,7 +28,7 @@
     }
   },
   "parameters": {
-    "operationKey": "provider:operation key, e.g. google-calendar:events.insert",
+    "submitPath": "Use operations[].submitPath from GET /v3/operations",
     "input": "Operation-specific typed fields from OpenAPI schema",
     "clientSchemaSetHash": "Optional schema hash from GET /v3/operations for cache mismatch detection",
     "threadId": "Optional conversation/thread id",

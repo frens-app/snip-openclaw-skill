@@ -18,7 +18,7 @@ Snip is designed to make agent delegation safe enough for daily use by combining
 Current behavior:
 
 - Agents call Snip using a bearer token and discover allowed operations via `GET /v3/operations`.
-- Agents submit semantic execution via `POST /v3/operation-requests` (`operationKey + input`).
+- Agents submit semantic execution via operation-specific submit paths (`POST /v3/operation-requests/{providerSlug}/{endpointSlug}`) with typed `input`.
 - Snip validates token, permission, approval mode, and expiry, then executes asynchronously.
 - Agents poll `GET /v3/operation-requests/{requestId}` for status/result codes (for example `SUCCESS`, `NO_PERMISSION`, `TIMEOUT`).
 
@@ -79,7 +79,7 @@ Threats partially addressed or out of scope:
 
 ## Request Lifecycle
 
-For each `POST /v3/operation-requests` call, Snip follows this logic:
+For each operation submit call (`POST /v3/operation-requests/{providerSlug}/{endpointSlug}`), Snip follows this logic:
 
 1. Validate bearer token and token state (exists, not revoked, not expired).
 2. Resolve operation contract by `operationKey` and map semantic input to provider transport shape.

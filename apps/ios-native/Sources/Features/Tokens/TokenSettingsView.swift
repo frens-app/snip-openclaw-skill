@@ -3,6 +3,7 @@ import UIKit
 
 struct TokenSettingsView: View {
   @EnvironmentObject private var sessionStore: SessionStore
+  private static let latestSetupMessageVersion = "v4-per-operation-runtime"
 
   let tokenId: String
 
@@ -43,7 +44,7 @@ struct TokenSettingsView: View {
         Section("Actions") {
           Button("Copy token") {
             UIPasteboard.general.string = detail.token
-            copiedMessage = "Token copied. Paste it into ChatGPT Actions auth only."
+            copiedMessage = "Token copied. Paste it into assistant action/tool auth only."
           }
 
           if let chatgptSetupMessage = detail.chatgptSetupMessage {
@@ -58,9 +59,15 @@ struct TokenSettingsView: View {
           }
           .disabled(detail.isRevoked || isRevoking)
 
-          Text("Paste token only into ChatGPT Actions auth, not into instructions.")
+          Text("Paste token only into assistant action/tool auth, not into instructions.")
             .font(.footnote)
             .foregroundStyle(.secondary)
+
+          if detail.setupMessageVersion != Self.latestSetupMessageVersion {
+            Text("Setup message for this token may be outdated. Create a new token and copy its setup message.")
+              .font(.footnote)
+              .foregroundStyle(.orange)
+          }
 
           if let copiedMessage {
             Text(copiedMessage)
@@ -70,10 +77,14 @@ struct TokenSettingsView: View {
         }
 
         if let chatgptSetupMessage = detail.chatgptSetupMessage {
-          Section("ChatGPT setup message") {
+          Section("Agent setup message") {
             Text(chatgptSetupMessage)
               .font(.footnote)
               .textSelection(.enabled)
+
+            Text("Setup message version: \(detail.setupMessageVersion ?? "unknown")")
+              .font(.footnote)
+              .foregroundStyle(.secondary)
           }
         }
 

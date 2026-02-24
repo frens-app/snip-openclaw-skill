@@ -15,19 +15,21 @@ function componentName(schemaId: string): string {
   return schemaId.replace(/[^a-zA-Z0-9]/g, "_")
 }
 
-function operationKeySchema() {
-  const keys = ENDPOINT_CONTRACTS.map((contract) => contract.key).sort()
-  if (keys.length < 1) {
-    throw new Error("At least one operation contract is required")
+function submitPathForOperationKey(operationKey: string): string {
+  const [providerSlug, endpointSlug] = operationKey.split(":")
+  if (!providerSlug || !endpointSlug) {
+    throw new Error(`Invalid operation key: ${operationKey}`)
   }
 
-  if (keys.length === 1) {
-    return z.literal(keys[0]!)
-  }
+  return `/v3/operation-requests/${providerSlug}/${endpointSlug}`
+}
 
-  const first = keys[0]!
-  const rest = keys.slice(1)
-  return z.enum([first, ...rest] as [string, ...string[]])
+function submitRequestSchemaName(operationKey: string): string {
+  return `OperationSubmitRequestV3_${componentName(operationKey)}`
+}
+
+function submitOperationId(operationKey: string): string {
+  return `submitOperationRequestV3_${componentName(operationKey)}`
 }
 
 async function main() {
@@ -45,6 +47,7 @@ async function main() {
         endpointSlug: z.string(),
         method: z.string(),
         pathPattern: z.string(),
+        submitPath: z.string(),
         description: z.string().nullable(),
         approvalMode: z.string(),
         validApprovalModes: z.array(z.string()),
@@ -136,56 +139,6 @@ async function main() {
     registry.register(componentName(schemaId), schema)
   }
 
-  const operationRequestVariants = ENDPOINT_CONTRACTS.map((contract) =>
-    z
-      .object({
-        operationKey: z.literal(contract.key),
-        input: contract.operationArgsSchema,
-        threadId: z.string().min(1).optional(),
-        threadType: z.string().min(1).optional(),
-        clientSchemaSetHash: z.string().min(1).optional()
-      })
-      .strict()
-  )
-
-  if (operationRequestVariants.length < 1) {
-    throw new Error("At least one operation variant is required for typed variant schema")
-  }
-
-  const operationInputSchema =
-    ENDPOINT_CONTRACTS.length === 1
-      ? ENDPOINT_CONTRACTS[0]!.operationArgsSchema
-      : z.union([
-          ENDPOINT_CONTRACTS[0]!.operationArgsSchema,
-          ENDPOINT_CONTRACTS[1]!.operationArgsSchema,
-          ...ENDPOINT_CONTRACTS.slice(2).map((contract) => contract.operationArgsSchema)
-        ])
-
-  const operationSubmitRequestSchemaDefinition = z
-    .object({
-      operationKey: operationKeySchema().describe("Use a value from GET /v3/operations"),
-      input: operationInputSchema.describe(
-        "Semantic input for the selected operationKey. Fetch GET /v3/operations/{operationKey} for operation-specific required fields."
-      ),
-      threadId: z.string().min(1).optional(),
-      threadType: z.string().min(1).optional(),
-      clientSchemaSetHash: z.string().min(1).optional()
-    })
-    .strict()
-  const operationSubmitRequestSchema = registry.register(
-    "OperationSubmitRequestV3",
-    operationSubmitRequestSchemaDefinition
-  )
-  const operationSubmitTypedVariantsSchema = registry.register(
-    "OperationSubmitTypedVariantsV3",
-    operationRequestVariants.length === 1
-      ? operationRequestVariants[0]!
-      : z.union([
-          operationRequestVariants[0]!,
-          operationRequestVariants[1]!,
-          ...operationRequestVariants.slice(2)
-        ])
-  )
   const operationPollSchema = registry.register("OperationPollResponseV3", ProxyPollResponseV2Schema)
 
   registry.registerPath({
@@ -250,49 +203,64 @@ async function main() {
     }
   })
 
-  registry.registerPath({
-    method: "post",
-    path: "/v3/operation-requests",
-    summary: "Submit a semantic operation request (v3)",
-    operationId: "submitOperationRequestV3",
-    request: {
-      body: {
-        description:
-          "Submit an operationKey and typed semantic input. The server maps input to provider path/query/body transport.",
-        content: {
-          "application/json": {
-            schema: operationSubmitRequestSchema
-          }
-        }
-      }
-    },
-    responses: {
-      200: {
-        description: "Accepted",
-        content: {
-          "application/json": {
-            schema: operationSubmitResponseSchema
-          }
-        }
-      },
-      400: {
-        description: "Validation or argument errors",
-        content: {
-          "application/json": {
-            schema: operationErrorSchema
+  for (const contract of ENDPOINT_CONTRACTS) {
+    const operationSubmitRequestSchema = registry.register(
+      submitRequestSchemaName(contract.key),
+      z
+        .object({
+          input: contract.operationArgsSchema.describe(
+            `Typed semantic input for ${contract.key}. Fetch GET /v3/operations/${contract.key} for schema details.`
+          ),
+          threadId: z.string().min(1).optional(),
+          threadType: z.string().min(1).optional(),
+          clientSchemaSetHash: z.string().min(1).optional()
+        })
+        .strict()
+    )
+
+    registry.registerPath({
+      method: "post",
+      path: submitPathForOperationKey(contract.key),
+      summary: `Submit semantic operation request for ${contract.key}`,
+      operationId: submitOperationId(contract.key),
+      request: {
+        body: {
+          description: `Submit typed semantic input for ${contract.key}.`,
+          content: {
+            "application/json": {
+              schema: operationSubmitRequestSchema
+            }
           }
         }
       },
-      409: {
-        description: "Schema set mismatch (refresh operations and retry)",
-        content: {
-          "application/json": {
-            schema: operationErrorSchema
+      responses: {
+        200: {
+          description: "Accepted",
+          content: {
+            "application/json": {
+              schema: operationSubmitResponseSchema
+            }
+          }
+        },
+        400: {
+          description: "Validation or argument errors",
+          content: {
+            "application/json": {
+              schema: operationErrorSchema
+            }
+          }
+        },
+        409: {
+          description: "Schema set mismatch (refresh operations and retry)",
+          content: {
+            "application/json": {
+              schema: operationErrorSchema
+            }
           }
         }
       }
-    }
-  })
+    })
+  }
 
   registry.registerPath({
     method: "get",
@@ -324,47 +292,6 @@ async function main() {
     },
     servers: [{ url: "https://api.snip.app" }]
   }) as unknown as Record<string, unknown>
-
-  // zod-to-openapi emits `anyOf` for unions. Keep submit endpoint import-safe
-  // as a plain object schema, and expose typed variants as discriminated oneOf.
-  const components = document["components"]
-  if (components && typeof components === "object") {
-    const schemas = (components as Record<string, unknown>)["schemas"]
-    if (schemas && typeof schemas === "object") {
-      const submitSchema = (schemas as Record<string, unknown>)["OperationSubmitTypedVariantsV3"]
-      if (submitSchema && typeof submitSchema === "object") {
-        const submitSchemaRecord = submitSchema as Record<string, unknown>
-        const anyOf = submitSchemaRecord["anyOf"]
-        if (Array.isArray(anyOf)) {
-          submitSchemaRecord["oneOf"] = anyOf
-          delete submitSchemaRecord["anyOf"]
-          submitSchemaRecord["discriminator"] = {
-            propertyName: "operationKey"
-          }
-        }
-      }
-
-      const baseSubmitSchema = (schemas as Record<string, unknown>)["OperationSubmitRequestV3"]
-      if (baseSubmitSchema && typeof baseSubmitSchema === "object") {
-        const baseSubmitSchemaRecord = baseSubmitSchema as Record<string, unknown>
-        ;(baseSubmitSchemaRecord)["x-snip-typedVariantsRef"] =
-          "#/components/schemas/OperationSubmitTypedVariantsV3"
-
-        const properties = baseSubmitSchemaRecord["properties"]
-        if (properties && typeof properties === "object") {
-          const inputSchema = (properties as Record<string, unknown>)["input"]
-          if (inputSchema && typeof inputSchema === "object") {
-            const inputSchemaRecord = inputSchema as Record<string, unknown>
-            const anyOf = inputSchemaRecord["anyOf"]
-            if (Array.isArray(anyOf)) {
-              inputSchemaRecord["oneOf"] = anyOf
-              delete inputSchemaRecord["anyOf"]
-            }
-          }
-        }
-      }
-    }
-  }
 
   const paths = document["paths"]
   if (paths && typeof paths === "object") {

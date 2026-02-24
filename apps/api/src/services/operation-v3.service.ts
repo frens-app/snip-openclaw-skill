@@ -50,6 +50,7 @@ export type OperationSummary = {
   endpointSlug: string
   method: string
   pathPattern: string
+  submitPath: string
   description: string | null
   approvalMode: string
   validApprovalModes: string[]
@@ -128,6 +129,15 @@ function operationKey(permission: PermissionRecord): string {
   return `${permission.endpoint.api.slug}:${permission.endpoint.slug}`
 }
 
+function submitPathForOperationKey(key: string): string {
+  const [providerSlug, endpointSlug] = key.split(":")
+  if (!providerSlug || !endpointSlug) {
+    throw new Error(`Invalid operation key: ${key}`)
+  }
+
+  return `/v3/operation-requests/${providerSlug}/${endpointSlug}`
+}
+
 function isPermissionActive(permission: PermissionRecord, now: Date): boolean {
   if (permission.endpoint.disabledAt || permission.endpoint.api.disabledAt) {
     return false
@@ -150,6 +160,7 @@ function toOperationSummary(permission: PermissionRecord, contract: EndpointCont
     endpointSlug: permission.endpoint.slug,
     method: permission.endpoint.httpMethod ?? "ACTION",
     pathPattern: permission.endpoint.pathPattern,
+    submitPath: submitPathForOperationKey(contract.key),
     description: permission.endpoint.description,
     approvalMode: permission.approvalMode,
     validApprovalModes: permission.endpoint.validApprovalModes,

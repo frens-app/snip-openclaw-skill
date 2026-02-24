@@ -22,7 +22,7 @@ export default async function ReferencePage() {
           {docs.endpoints.operationDetail.method} {docs.endpoints.operationDetail.path}
         </p>
         <p className="code">
-          {docs.endpoints.operationSubmit.method} {docs.endpoints.operationSubmit.path}
+          {docs.endpoints.operationSubmitTemplate.method} {docs.endpoints.operationSubmitTemplate.pathTemplate}
         </p>
         <p className="code">
           {docs.endpoints.operationResult.method} {docs.endpoints.operationResult.path}
@@ -35,10 +35,11 @@ export default async function ReferencePage() {
       <section className="card" style={{ marginBottom: 12 }}>
         <h2 style={{ marginTop: 0 }}>Schema References</h2>
         <p className="code">
-          Operation submit request: {docs.endpoints.operationSubmit.requestSchemaId}
+          Operation submit body: {docs.endpoints.operationSubmitTemplate.requestBodyShape.required.join(", ")} (required),{" "}
+          {docs.endpoints.operationSubmitTemplate.requestBodyShape.optional.join(", ")} (optional)
         </p>
         <p className="code">
-          Operation submit response: {docs.endpoints.operationSubmit.responseSchemaId}
+          Operation submit response: {docs.endpoints.operationSubmitTemplate.responseSchemaId}
         </p>
         <p className="code">
           Operation poll response: {docs.endpoints.operationResult.responseSchemaId}
@@ -60,6 +61,11 @@ export default async function ReferencePage() {
             <li key={note}>{note}</li>
           ))}
         </ul>
+        <ul>
+          {docs.behaviors.routeSelection.notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
       </section>
 
       <section className="card">
@@ -77,6 +83,7 @@ export default async function ReferencePage() {
                     <div>
                       <strong>{endpoint.operationKey}</strong>
                     </div>
+                    <div>submitPath={endpoint.submitPath}</div>
                     <div>
                       {endpoint.httpMethod} {endpoint.pathPattern}
                     </div>

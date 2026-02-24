@@ -15,7 +15,7 @@ Fix:
 3. Re-import schema using a cache-busting query string, for example:
    - `https://<your-domain>/public/openapi/v3.json?rev=3`
 
-## 2) `UnrecognizedKwargsError: input` (or `args`)
+## 2) `UnrecognizedKwargsError: input` (or stale submit shape)
 
 Cause:
 
@@ -30,8 +30,8 @@ Fix:
    - `https://<your-domain>/public/openapi/v3.json?rev=<new-number>`
 4. Save the GPT.
 5. Retry and confirm debug request params include:
-   - `operationKey`
    - `input`
+   - optional `clientSchemaSetHash`, `threadId`, `threadType`
 
 ## 3) `None of the provided servers is under the root origin`
 
@@ -54,7 +54,7 @@ Cause:
 Fix:
 
 1. Call `GET /v3/operations/{operationKey}` for current input schema details.
-2. Resubmit `POST /v3/operation-requests` with all required fields in `input`.
+2. Resubmit to the operation-specific `submitPath` with all required fields in `input`.
 
 ## 5) `schema_set_mismatch`
 
