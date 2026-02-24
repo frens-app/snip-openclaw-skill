@@ -65,7 +65,7 @@ Then open `apps/ios-native/SnipNative.xcodeproj` in Xcode.
 
 - `GET /v3/operations`
 - `GET /v3/operations/:operationKey`
-- `POST /v3/operation-requests`
+- `POST /v3/operation-requests/:providerSlug/:endpointSlug`
 - `GET /v3/operation-requests/:requestId`
 - `GET /public/llm-docs/v3`
 - `GET /public/openapi/v3.json`
@@ -79,7 +79,7 @@ Snip is a permission gateway that sits between AI agents and user-connected APIs
 The trust boundary is explicit: agents never receive raw upstream OAuth credentials, and instead use opaque tokens issued by Snip.  
 Each token is scoped to endpoint-level permissions with an approval mode (`AUTO`, `MANUAL`, or `BLOCK`) and optional expiry.  
 For sensitive actions, Snip can pause a proxied request and require user approval, including push-driven approval flows in iOS-native clients.  
-In v3, agents submit semantic operation requests (`operationKey + input`) while Snip maps provider transport details internally.  
+In v3, agents discover operation-specific submit paths and send typed semantic `input` while Snip maps provider transport details internally.  
 This keeps policy checks, revocation, and audit logging centralized before any upstream API call is executed.  
 This gives users a practical least-privilege model for delegating tasks to agents without handing over unrestricted account access.  
 See the full architecture and logic write-up in [`docs/architecture/intent-and-logic.md`](docs/architecture/intent-and-logic.md).  

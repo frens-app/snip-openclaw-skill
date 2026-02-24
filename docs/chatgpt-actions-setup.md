@@ -31,10 +31,9 @@ Do not paste token values into GPT Instructions.
 ## 3) Runtime flow used by the GPT
 
 1. `GET /v3/operations` at session start (and on schema mismatch).
-2. `POST /v3/operation-requests` with:
-   - `operationKey`
+2. Select an allowed operation and `POST` to its `submitPath` with:
    - typed semantic `input`
-   - optional `clientSchemaSetHash`
+   - optional `clientSchemaSetHash`, `threadId`, `threadType`
 3. `GET /v3/operation-requests/{requestId}` until terminal status.
    - Respect `pollAgainAfterMs` between polls.
    - Stop polling after `pollTimeoutMs`.

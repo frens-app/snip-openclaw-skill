@@ -4,6 +4,8 @@ import { generateAgentToken } from "../../lib/tokenGen.js"
 import { config } from "../../config.js"
 import { buildChatGptSetupMessage } from "../../services/agent-instruction-template.service.js"
 
+const setupMessageVersion = "v4-per-operation-runtime"
+
 function toDateOrNull(value?: string | null): Date | null {
   if (!value) {
     return null
@@ -189,7 +191,7 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
           approvalMode: permission.approvalMode,
           expiresAt: permission.expiresAt
         })),
-        setupMessageVersion: "v3-operation-runtime",
+        setupMessageVersion,
         chatgptSetupMessage: buildChatGptSetupMessage({
           apiBaseUrl: config.apiBaseUrl,
           tokenLabel: created.label
@@ -319,7 +321,7 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
           method: request.httpMethod ?? "ACTION",
           httpMethod: request.httpMethod
         })),
-        setupMessageVersion: "v3-operation-runtime",
+        setupMessageVersion,
         chatgptSetupMessage: buildChatGptSetupMessage({
           apiBaseUrl: config.apiBaseUrl,
           tokenLabel: token.label

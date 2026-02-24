@@ -36,6 +36,10 @@ async function readOpenApiV3Document(): Promise<Record<string, unknown> | null> 
   return null
 }
 
+function submitPathForEndpoint(apiSlug: string, endpointSlug: string): string {
+  return `/v3/operation-requests/${apiSlug}/${endpointSlug}`
+}
+
 const publicRoutes: FastifyPluginAsync = async (app) => {
   app.get("/openapi/v3.json", async (request, reply) => {
     const document = await readOpenApiV3Document()
@@ -72,6 +76,7 @@ const publicRoutes: FastifyPluginAsync = async (app) => {
         notes: [
           "Tokens are opaque and user-scoped.",
           "Use GET /v3/operations to discover token-allowed operations and schemaSetHash.",
+          "Use each operation's submitPath when submitting requests.",
         ],
       },
       endpoints: {
@@ -85,10 +90,14 @@ const publicRoutes: FastifyPluginAsync = async (app) => {
           path: "/v3/operations/{operationKey}",
           description: "Returns input and response schemas for a single operation.",
         },
-        operationSubmit: {
+        operationSubmitTemplate: {
           method: "POST",
-          path: "/v3/operation-requests",
-          requestSchemaId: "operation.v3.submit.request",
+          pathTemplate: "/v3/operation-requests/{providerSlug}/{endpointSlug}",
+          requestBodyShape: {
+            required: ["input"],
+            optional: ["threadId", "threadType", "clientSchemaSetHash"]
+          },
+          description: "Submit to the operation-specific submitPath from GET /v3/operations.",
           responseSchemaId: "operation.v3.submit.response",
         },
         operationResult: {
@@ -113,6 +122,12 @@ const publicRoutes: FastifyPluginAsync = async (app) => {
           notes: [
             "Cache operations for cacheTtlSeconds per conversation.",
             "If currentSchemaSetHash in error payload differs from cached schemaSetHash, refresh GET /v3/operations.",
+          ]
+        },
+        routeSelection: {
+          notes: [
+            "Each operation includes submitPath; do not reconstruct submit URLs manually.",
+            "Submit request body contains input + optional thread/client schema fields."
           ]
         }
       },
@@ -141,6 +156,7 @@ const publicRoutes: FastifyPluginAsync = async (app) => {
           pathParamsSchemaId: endpoint.pathParamsSchemaId,
           operationArgsSchemaId: endpoint.operationArgsSchemaId,
           responseSchemaId: endpoint.responseSchemaId,
+          submitPath: submitPathForEndpoint(api.slug, endpoint.slug),
         })),
       })),
       examples: [
@@ -151,7 +167,7 @@ const publicRoutes: FastifyPluginAsync = async (app) => {
         {
           name: "Submit operation request (v3)",
           curl:
-            "curl -X POST https://api.snip.app/v3/operation-requests -H 'Authorization: Bearer snip_xxx' -H 'Content-Type: application/json' -d '{\"operationKey\":\"google-calendar:events.insert\",\"input\":{\"calendarId\":\"primary\",\"summary\":\"Snip demo\",\"start\":{\"dateTime\":\"2026-02-20T10:00:00-05:00\",\"timeZone\":\"America/New_York\"},\"end\":{\"dateTime\":\"2026-02-20T10:30:00-05:00\",\"timeZone\":\"America/New_York\"}}}'",
+            "curl -X POST https://api.snip.app/v3/operation-requests/google-calendar/events.insert -H 'Authorization: Bearer snip_xxx' -H 'Content-Type: application/json' -d '{\"input\":{\"calendarId\":\"primary\",\"summary\":\"Snip demo\",\"start\":{\"dateTime\":\"2026-02-20T10:00:00-05:00\",\"timeZone\":\"America/New_York\"},\"end\":{\"dateTime\":\"2026-02-20T10:30:00-05:00\",\"timeZone\":\"America/New_York\"}},\"clientSchemaSetHash\":\"<from-list-operations>\"}'",
         },
       ],
     }

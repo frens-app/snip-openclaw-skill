@@ -3,6 +3,7 @@ import UIKit
 
 struct TokenCreateView: View {
   @EnvironmentObject private var sessionStore: SessionStore
+  private static let latestSetupMessageVersion = "v4-per-operation-runtime"
 
   @State private var label = ""
   @State private var platform: AgentPlatform = .chatgpt
@@ -13,6 +14,7 @@ struct TokenCreateView: View {
 
   @State private var createdToken: String?
   @State private var chatgptSetupMessage: String?
+  @State private var setupMessageVersion: String?
   @State private var isLoading = false
   @State private var isSubmitting = false
   @State private var errorMessage: String?
@@ -122,17 +124,17 @@ struct TokenCreateView: View {
 
           Button("Copy token") {
             UIPasteboard.general.string = createdToken
-            copiedMessage = "Token copied. Paste it into ChatGPT Actions auth only."
+            copiedMessage = "Token copied. Paste it into assistant action/tool auth only."
           }
 
-          Text("Paste token only into ChatGPT Actions auth, not into instructions.")
+          Text("Paste token only into assistant action/tool auth, not into instructions.")
             .font(.footnote)
             .foregroundStyle(.secondary)
         }
       }
 
       if let chatgptSetupMessage {
-        Section("ChatGPT setup message") {
+        Section("Agent setup message") {
           Text(chatgptSetupMessage)
             .font(.footnote)
             .textSelection(.enabled)
@@ -142,9 +144,19 @@ struct TokenCreateView: View {
             copiedMessage = "Setup message copied."
           }
 
-          Text("Paste this message into GPT instructions. Keep the token in Actions auth.")
+          Text("Paste this message into assistant instructions. Keep the token in action/tool auth.")
             .font(.footnote)
             .foregroundStyle(.secondary)
+
+          Text("Setup message version: \(setupMessageVersion ?? "unknown")")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+
+          if setupMessageVersion != Self.latestSetupMessageVersion {
+            Text("This setup message may be outdated. Create a new token to get the latest instructions.")
+              .font(.footnote)
+              .foregroundStyle(.orange)
+          }
         }
       }
 
@@ -271,6 +283,7 @@ struct TokenCreateView: View {
       )
       createdToken = response.token
       chatgptSetupMessage = response.chatgptSetupMessage
+      setupMessageVersion = response.setupMessageVersion
       copiedMessage = nil
     } catch {
       errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
