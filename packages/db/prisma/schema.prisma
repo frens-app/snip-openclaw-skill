@@ -172,6 +172,7 @@ model Api {
   // API-level defaults; endpoints can override when needed.
   defaultExecutionLocation ApiExecutionLocation @default(SERVER_PROVIDER) @map("default_execution_location")
   defaultAuthorityMode     ApiAuthorityMode     @default(OAUTH2) @map("default_authority_mode")
+  defaultAutoPollIntervalMs Int                 @default(1000) @map("default_auto_poll_interval_ms")
 
   // Global API kill switch.
   disabledAt         DateTime?            @map("disabled_at")
@@ -206,6 +207,7 @@ model ApiEndpoint {
   // If null, inherit from Api.defaultExecutionLocation/defaultAuthorityMode.
   executionLocation ApiExecutionLocation? @map("execution_location")
   authorityMode     ApiAuthorityMode?     @map("authority_mode")
+  autoPollIntervalMs Int?                 @map("auto_poll_interval_ms")
 
   // Global endpoint kill switch.
   disabledAt         DateTime?             @map("disabled_at")
@@ -423,6 +425,7 @@ model ProxiedRequest {
   result      ProxiedRequestResult
   resultReason String? @map("result_reason")
   durationMs   Int?    @map("duration_ms")
+  pendingPollIntervalMs Int @default(1000) @map("pending_poll_interval_ms")
 
   // Device chosen for background/automatic execution.
   autoExecutionTargetUserDeviceId String? @db.Uuid @map("auto_execution_target_user_device_id")

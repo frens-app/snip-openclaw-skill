@@ -32,8 +32,8 @@ export interface ProxyResponse {
 export interface ProxySubmitResponse {
   requestId: string
   status: ProxyResult
-  pollTimeoutSeconds: number
-  recommendedPollIntervalSeconds: number
+  pollTimeoutMs: number
+  recommendedPollIntervalMs: number
 }
 
 export interface ProxyResultEnvelope {
@@ -46,7 +46,7 @@ export interface ProxyResultEnvelope {
 
 export interface ProxyResultPollResponse {
   status: ProxyResult
-  pollAgainAfterSeconds: number
+  pollAgainAfterMs: number
   result?: ProxyResultEnvelope
 }
 

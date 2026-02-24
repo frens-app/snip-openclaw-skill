@@ -121,6 +121,7 @@ const publicRoutes: FastifyPluginAsync = async (app) => {
         apiSlug: api.slug,
         baseUrl: api.baseUrl,
         iconUrl: api.iconUrl,
+        defaultAutoPollIntervalMs: api.defaultAutoPollIntervalMs,
         defaultExecutionLocation: api.defaultExecutionLocation,
         defaultAuthorityMode: api.defaultAuthorityMode,
         endpoints: api.endpoints.map((endpoint) => ({
@@ -131,6 +132,7 @@ const publicRoutes: FastifyPluginAsync = async (app) => {
           operationType: endpoint.operationType,
           defaultApprovalMode: endpoint.defaultApprovalMode,
           validApprovalModes: endpoint.validApprovalModes,
+          autoPollIntervalMs: endpoint.autoPollIntervalMs ?? null,
           executionLocation: endpoint.executionLocation,
           authorityMode: endpoint.authorityMode,
           description: endpoint.description,

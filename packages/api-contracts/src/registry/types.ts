@@ -25,6 +25,7 @@ export type EndpointContractMetadata = {
   operationType: ApiEndpointOperationType
   defaultApprovalMode: ApprovalMode
   validApprovalModes: readonly ApprovalMode[]
+  autoPollIntervalMs?: number
   executionLocation: ApiExecutionLocation
   authorityMode: ApiAuthorityMode
   requestBodySchemaId: string | null
@@ -48,6 +49,7 @@ export type ProviderMetadata = {
   name: string
   baseUrl: string
   iconUrl: string
+  defaultAutoPollIntervalMs: number
   defaultExecutionLocation: ApiExecutionLocation
   defaultAuthorityMode: ApiAuthorityMode
   oauthConfig?: Record<string, unknown>

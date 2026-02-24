@@ -36,6 +36,8 @@ Do not paste token values into GPT Instructions.
    - typed semantic `input`
    - optional `clientSchemaSetHash`
 3. `GET /v3/operation-requests/{requestId}` until terminal status.
+   - Respect `pollAgainAfterMs` between polls.
+   - Stop polling after `pollTimeoutMs`.
 
 The model does not send raw path/query/body placement directly; Snip performs transport mapping internally.
 

@@ -24,8 +24,8 @@ export const ProxySubmitResponseV2Schema = z
   .object({
     requestId: NonEmptyStringSchema,
     status: ProxyResultSchema,
-    pollTimeoutSeconds: z.number().int().nonnegative(),
-    recommendedPollIntervalSeconds: z.number().int().nonnegative()
+    pollTimeoutMs: z.number().int().nonnegative(),
+    recommendedPollIntervalMs: z.number().int().nonnegative()
   })
   .strict()
 
@@ -42,7 +42,7 @@ export const ProxyResultEnvelopeV2Schema = z
 export const ProxyPollResponseV2Schema = z
   .object({
     status: ProxyResultSchema,
-    pollAgainAfterSeconds: z.number().int().nonnegative(),
+    pollAgainAfterMs: z.number().int().nonnegative(),
     result: ProxyResultEnvelopeV2Schema.optional()
   })
   .strict()
