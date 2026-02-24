@@ -22,6 +22,7 @@ type SeedApi = {
   name: string
   baseUrl: string
   iconUrl: string
+  defaultAutoPollIntervalMs: number
   defaultExecutionLocation: ApiExecutionLocation
   defaultAuthorityMode: ApiAuthorityMode
   oauthConfig?: Record<string, unknown>
@@ -33,6 +34,7 @@ type SeedApi = {
     operationType: ApiEndpointOperationType
     defaultApprovalMode: ApprovalMode
     validApprovalModes: ApprovalMode[]
+    autoPollIntervalMs?: number
     executionLocation: ApiExecutionLocation
     authorityMode: ApiAuthorityMode
   }[]
@@ -43,6 +45,7 @@ const registry: SeedApi[] = PROVIDER_REGISTRY.map((provider) => ({
   name: provider.name,
   baseUrl: provider.baseUrl,
   iconUrl: provider.iconUrl,
+  defaultAutoPollIntervalMs: provider.defaultAutoPollIntervalMs,
   defaultExecutionLocation: provider.defaultExecutionLocation as ApiExecutionLocation,
   defaultAuthorityMode: provider.defaultAuthorityMode as ApiAuthorityMode,
   oauthConfig: provider.oauthConfig,
@@ -54,6 +57,7 @@ const registry: SeedApi[] = PROVIDER_REGISTRY.map((provider) => ({
     operationType: endpoint.operationType as ApiEndpointOperationType,
     defaultApprovalMode: endpoint.defaultApprovalMode as ApprovalMode,
     validApprovalModes: endpoint.validApprovalModes as ApprovalMode[],
+    autoPollIntervalMs: endpoint.autoPollIntervalMs,
     executionLocation: endpoint.executionLocation as ApiExecutionLocation,
     authorityMode: endpoint.authorityMode as ApiAuthorityMode
   }))
@@ -67,6 +71,7 @@ async function main() {
         name: apiEntry.name,
         baseUrl: apiEntry.baseUrl,
         iconUrl: apiEntry.iconUrl,
+        defaultAutoPollIntervalMs: apiEntry.defaultAutoPollIntervalMs,
         defaultExecutionLocation: apiEntry.defaultExecutionLocation,
         defaultAuthorityMode: apiEntry.defaultAuthorityMode,
         oauthConfig: (apiEntry.oauthConfig as Prisma.InputJsonValue | undefined) ?? Prisma.DbNull,
@@ -79,6 +84,7 @@ async function main() {
         name: apiEntry.name,
         baseUrl: apiEntry.baseUrl,
         iconUrl: apiEntry.iconUrl,
+        defaultAutoPollIntervalMs: apiEntry.defaultAutoPollIntervalMs,
         defaultExecutionLocation: apiEntry.defaultExecutionLocation,
         defaultAuthorityMode: apiEntry.defaultAuthorityMode,
         oauthConfig: (apiEntry.oauthConfig as Prisma.InputJsonValue | undefined) ?? Prisma.DbNull
@@ -100,6 +106,7 @@ async function main() {
           description: endpoint.description,
           defaultApprovalMode: endpoint.defaultApprovalMode,
           validApprovalModes: endpoint.validApprovalModes,
+          autoPollIntervalMs: endpoint.autoPollIntervalMs ?? null,
           executionLocation: endpoint.executionLocation,
           authorityMode: endpoint.authorityMode,
           disabledAt: null,
@@ -115,6 +122,7 @@ async function main() {
           description: endpoint.description,
           defaultApprovalMode: endpoint.defaultApprovalMode,
           validApprovalModes: endpoint.validApprovalModes,
+          autoPollIntervalMs: endpoint.autoPollIntervalMs ?? null,
           executionLocation: endpoint.executionLocation,
           authorityMode: endpoint.authorityMode
         }

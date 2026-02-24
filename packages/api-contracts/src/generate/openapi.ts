@@ -100,8 +100,8 @@ async function main() {
           "UPSTREAM_ERROR",
           "TIMEOUT"
         ]),
-        pollTimeoutSeconds: z.number().int().nonnegative(),
-        recommendedPollIntervalSeconds: z.number().int().nonnegative()
+        pollTimeoutMs: z.number().int().nonnegative(),
+        recommendedPollIntervalMs: z.number().int().nonnegative()
       })
       .strict()
   )

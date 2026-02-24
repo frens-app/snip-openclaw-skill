@@ -38,5 +38,5 @@
     "schemaMismatch": "If currentSchemaSetHash differs from clientSchemaSetHash, refresh GET /v3/operations and retry once",
     "missingFields": "If response includes missingFields, ask user for those fields before retry"
   },
-  "timeoutBehavior": "Submitted requests include pollTimeoutSeconds and should be polled using pollAgainAfterSeconds until status is terminal."
+  "timeoutBehavior": "Submitted requests include pollTimeoutMs and should be polled using pollAgainAfterMs until status is terminal."
 }

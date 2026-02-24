@@ -16,9 +16,9 @@ import { encryptionService } from "./encryption.service.js"
 import { googleAuthManager } from "./google-auth.service.js"
 import { resolveServiceName, sendAutoProxyInfoNotification } from "./proxy-notification.service.js"
 
-const DEFAULT_POLL_TIMEOUT_SECONDS = 90
-const DEFAULT_POLL_TIMEOUT_MS = DEFAULT_POLL_TIMEOUT_SECONDS * 1000
-const DEFAULT_POLL_INTERVAL_SECONDS = 2
+const DEFAULT_POLL_TIMEOUT_MS = 90_000
+const DEFAULT_AUTO_POLL_INTERVAL_MS = 1000
+const DEFAULT_MANUAL_OR_DEVICE_POLL_INTERVAL_MS = 2000
 
 function logProxyDebug(message: string, metadata: Record<string, unknown>) {
   console.warn("[proxy-debug]", message, metadata)
@@ -236,12 +236,16 @@ function toProxyResponse(input: {
   }
 }
 
-function toProxySubmitResponse(input: { requestId: string; status: ProxyResult }): ProxySubmitResponse {
+function toProxySubmitResponse(input: {
+  requestId: string
+  status: ProxyResult
+  recommendedPollIntervalMs: number
+}): ProxySubmitResponse {
   return {
     requestId: input.requestId,
     status: input.status,
-    pollTimeoutSeconds: DEFAULT_POLL_TIMEOUT_SECONDS,
-    recommendedPollIntervalSeconds: DEFAULT_POLL_INTERVAL_SECONDS
+    pollTimeoutMs: DEFAULT_POLL_TIMEOUT_MS,
+    recommendedPollIntervalMs: input.status === "PENDING" ? input.recommendedPollIntervalMs : 0
   }
 }
 
@@ -265,20 +269,34 @@ function toProxyResultEnvelope(input: {
 
 function toProxyPollResponse(input: {
   status: ProxyResult
+  pollAgainAfterMs?: number
   result?: ProxyResultEnvelope
 }): ProxyResultPollResponse {
   if (input.status === "PENDING") {
     return {
       status: input.status,
-      pollAgainAfterSeconds: DEFAULT_POLL_INTERVAL_SECONDS
+      pollAgainAfterMs: input.pollAgainAfterMs ?? DEFAULT_AUTO_POLL_INTERVAL_MS
     }
   }
 
   return {
     status: input.status,
-    pollAgainAfterSeconds: 0,
+    pollAgainAfterMs: 0,
     ...(input.result ? { result: input.result } : {})
   }
+}
+
+function resolvePendingPollIntervalMs(input: {
+  approvalMode: ApprovalMode
+  executionLocation: "SERVER_PROVIDER" | "IOS_DEVICE"
+  endpointPollIntervalMs: number | null
+  providerPollIntervalMs: number | null
+}): number {
+  if (input.approvalMode === "MANUAL" || input.executionLocation === "IOS_DEVICE") {
+    return DEFAULT_MANUAL_OR_DEVICE_POLL_INTERVAL_MS
+  }
+
+  return input.endpointPollIntervalMs ?? input.providerPollIntervalMs ?? DEFAULT_AUTO_POLL_INTERVAL_MS
 }
 
 function schedulePendingRequestTimeout(proxiedRequestId: string) {
@@ -1226,6 +1244,12 @@ export async function createProxyRequest(
   }
 
   const requestPathWithQuery = buildRequestUrlPath(endpointPath, request.query)
+  const pendingPollIntervalMs = resolvePendingPollIntervalMs({
+    approvalMode: permission.approvalMode as ApprovalMode,
+    executionLocation,
+    endpointPollIntervalMs: permission.endpoint.autoPollIntervalMs ?? null,
+    providerPollIntervalMs: permission.endpoint.api.defaultAutoPollIntervalMs ?? null
+  })
   const createData: Prisma.ProxiedRequestUncheckedCreateInput = {
     agentTokenId: agentToken.id,
     userApiConnectionId: connection.id,
@@ -1234,6 +1258,7 @@ export async function createProxyRequest(
     requestUrl: requestPathWithQuery,
     result: "PENDING",
     resultReason: resultReason("PENDING"),
+    pendingPollIntervalMs,
     apiConnectionCredentialVersionUsed: connection.credentialVersion
   }
 
@@ -1296,7 +1321,8 @@ export async function createProxyRequest(
     return {
       response: toProxySubmitResponse({
         requestId: proxiedRequest.id,
-        status: createData.result as ProxyResult
+        status: createData.result as ProxyResult,
+        recommendedPollIntervalMs: 0
       })
     }
   }
@@ -1326,7 +1352,8 @@ export async function createProxyRequest(
       return {
         response: toProxySubmitResponse({
           requestId: proxiedRequest.id,
-          status: "UPSTREAM_ERROR"
+          status: "UPSTREAM_ERROR",
+          recommendedPollIntervalMs: 0
         })
       }
     }
@@ -1335,7 +1362,8 @@ export async function createProxyRequest(
     return {
       response: toProxySubmitResponse({
         requestId: proxiedRequest.id,
-        status: "PENDING"
+        status: "PENDING",
+        recommendedPollIntervalMs: proxiedRequest.pendingPollIntervalMs
       })
     }
   }
@@ -1355,7 +1383,8 @@ export async function createProxyRequest(
     return {
       response: toProxySubmitResponse({
         requestId: proxiedRequest.id,
-        status: "PENDING"
+        status: "PENDING",
+        recommendedPollIntervalMs: proxiedRequest.pendingPollIntervalMs
       })
     }
   }
@@ -1365,7 +1394,8 @@ export async function createProxyRequest(
   return {
     response: toProxySubmitResponse({
       requestId: proxiedRequest.id,
-      status: "PENDING"
+      status: "PENDING",
+      recommendedPollIntervalMs: proxiedRequest.pendingPollIntervalMs
     })
   }
 }
@@ -1412,7 +1442,8 @@ export async function getProxyRequestResult(
   if (status === "PENDING") {
     return {
       response: toProxyPollResponse({
-        status
+        status,
+        pollAgainAfterMs: request.pendingPollIntervalMs
       }),
       unauthorized: false
     }

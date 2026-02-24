@@ -7,6 +7,7 @@ const PROVIDER_METADATA: ProviderMetadata[] = [
     name: "Google Gmail",
     baseUrl: "https://gmail.googleapis.com",
     iconUrl: "https://images.icon-icons.com/2631/PNG/512/gmail_new_logo_icon_159149.png",
+    defaultAutoPollIntervalMs: 1000,
     defaultExecutionLocation: "SERVER_PROVIDER",
     defaultAuthorityMode: "OAUTH2",
     oauthConfig: {
@@ -24,6 +25,7 @@ const PROVIDER_METADATA: ProviderMetadata[] = [
     name: "Google Calendar",
     baseUrl: "https://www.googleapis.com",
     iconUrl: "https://ssl.gstatic.com/calendar/images/dynamiclogo_2020q4/calendar_13_2x.png",
+    defaultAutoPollIntervalMs: 500,
     defaultExecutionLocation: "SERVER_PROVIDER",
     defaultAuthorityMode: "OAUTH2",
     oauthConfig: {
@@ -38,6 +40,7 @@ const PROVIDER_METADATA: ProviderMetadata[] = [
     baseUrl: "device://eventkit/reminders",
     iconUrl:
       "https://help.apple.com/assets/6901605F8932D743590C1052/6901606051F5017DF90CB67F/en_US/e80a0db07aa2b3fc9a59429945fe082a.png",
+    defaultAutoPollIntervalMs: 1000,
     defaultExecutionLocation: "IOS_DEVICE",
     defaultAuthorityMode: "DEVICE_PERMISSION"
   }
@@ -48,6 +51,7 @@ export type ProviderRegistryEntry = {
   name: string
   baseUrl: string
   iconUrl: string
+  defaultAutoPollIntervalMs: number
   defaultExecutionLocation: "SERVER_PROVIDER" | "IOS_DEVICE"
   defaultAuthorityMode: "OAUTH2" | "DEVICE_PERMISSION"
   oauthConfig?: Record<string, unknown>
@@ -61,6 +65,7 @@ export type ProviderRegistryEntry = {
       | "operationType"
       | "defaultApprovalMode"
       | "validApprovalModes"
+      | "autoPollIntervalMs"
       | "executionLocation"
       | "authorityMode"
       | "requestBodySchemaId"
@@ -87,6 +92,7 @@ export const PROVIDER_REGISTRY: ProviderRegistryEntry[] = PROVIDER_METADATA.map(
       operationType: contract.operationType,
       defaultApprovalMode: contract.defaultApprovalMode,
       validApprovalModes: contract.validApprovalModes,
+      ...(contract.autoPollIntervalMs !== undefined ? { autoPollIntervalMs: contract.autoPollIntervalMs } : {}),
       executionLocation: contract.executionLocation,
       authorityMode: contract.authorityMode,
       requestBodySchemaId: contract.requestBodySchemaId,

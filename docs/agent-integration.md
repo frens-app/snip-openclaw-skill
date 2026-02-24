@@ -95,8 +95,8 @@ curl -X POST "https://api.gateway.app/v3/operation-requests" \
 {
   "requestId": "ab12cd34-...",
   "status": "PENDING",
-  "pollTimeoutSeconds": 90,
-  "recommendedPollIntervalSeconds": 2
+  "pollTimeoutMs": 90000,
+  "recommendedPollIntervalMs": 2000
 }
 ```
 

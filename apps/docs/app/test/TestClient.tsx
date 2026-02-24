@@ -26,13 +26,13 @@ type OperationDetailResponse = {
 type SubmitResponse = {
   requestId: string
   status: string
-  pollTimeoutSeconds: number
-  recommendedPollIntervalSeconds: number
+  pollTimeoutMs: number
+  recommendedPollIntervalMs: number
 }
 
 type PollResponse = {
   status: string
-  pollAgainAfterSeconds: number
+  pollAgainAfterMs: number
   result?: Record<string, unknown>
 }
 
@@ -45,8 +45,8 @@ function isSubmitResponse(value: unknown): value is SubmitResponse {
     isObject(value) &&
     typeof value.requestId === "string" &&
     typeof value.status === "string" &&
-    typeof value.pollTimeoutSeconds === "number" &&
-    typeof value.recommendedPollIntervalSeconds === "number"
+    typeof value.pollTimeoutMs === "number" &&
+    typeof value.recommendedPollIntervalMs === "number"
   )
 }
 
@@ -54,7 +54,7 @@ function isPollResponse(value: unknown): value is PollResponse {
   return (
     isObject(value) &&
     typeof value.status === "string" &&
-    typeof value.pollAgainAfterSeconds === "number"
+    typeof value.pollAgainAfterMs === "number"
   )
 }
 
@@ -197,7 +197,7 @@ export function TestClient() {
         throw new Error(`Submit failed (${submitRes.status})`)
       }
 
-      const timeoutMs = submitData.pollTimeoutSeconds * 1000
+      const timeoutMs = submitData.pollTimeoutMs
       const startedAt = Date.now()
       setStatusText(`Polling ${submitData.requestId}...`)
 
@@ -217,7 +217,7 @@ export function TestClient() {
           return
         }
 
-        await sleep(Math.max(pollData.pollAgainAfterSeconds, 1) * 1000)
+        await sleep(Math.max(pollData.pollAgainAfterMs, 100))
       }
 
       throw new Error("Polling timed out")
