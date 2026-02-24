@@ -12,13 +12,17 @@ function fallbackServiceName(endpointPath: string): string {
 
 async function sendProxyPushToUserDevices(input: {
   userId: string
-  title: string
-  body: string
   data: PushData
+  mode: "alert" | "background"
+  title?: string
+  body?: string
+  targetUserDeviceId?: string
 }): Promise<void> {
+  const requestId = input.data.requestId
   const devices = await prisma.userDevice.findMany({
     where: {
       userId: input.userId,
+      ...(input.targetUserDeviceId ? { id: input.targetUserDeviceId } : {}),
       pushToken: {
         not: null
       }
@@ -32,16 +36,46 @@ async function sendProxyPushToUserDevices(input: {
     .filter((device): device is { pushToken: string } => Boolean(device.pushToken))
     .map((device) => ({
       to: device.pushToken,
-      title: input.title,
-      body: input.body,
-      data: input.data
+      data: input.data,
+      mode: input.mode,
+      ...(input.mode === "alert"
+        ? {
+            title: input.title ?? "",
+            body: input.body ?? ""
+          }
+        : {})
     }))
+
+  if (input.data.type === "proxy_request_execute") {
+    console.warn("[proxy-debug]", "auto execution push prepared", {
+      requestId,
+      stage: input.data.stage,
+      mode: input.mode,
+      userId: input.userId,
+      targetUserDeviceId: input.targetUserDeviceId ?? null,
+      matchedDeviceCount: messages.length
+    })
+  }
 
   try {
     await sendPushNotifications(messages)
+    if (input.data.type === "proxy_request_execute") {
+      console.warn("[proxy-debug]", "auto execution push dispatched", {
+        requestId,
+        stage: input.data.stage,
+        mode: input.mode,
+        userId: input.userId,
+        targetUserDeviceId: input.targetUserDeviceId ?? null,
+        sentCount: messages.length
+      })
+    }
   } catch (error) {
     console.warn("[push] failed to enqueue notifications", {
       userId: input.userId,
+      requestId,
+      pushType: input.data.type,
+      mode: input.mode,
+      targetUserDeviceId: input.targetUserDeviceId ?? null,
       error: error instanceof Error ? error.message : "unknown_push_error"
     })
   }
@@ -64,6 +98,7 @@ export async function sendAutoProxyInfoNotification(input: {
 }): Promise<void> {
   await sendProxyPushToUserDevices({
     userId: input.userId,
+    mode: "alert",
     title: `${input.agentLabel} accessed ${input.serviceName}`,
     body: input.action,
     data: {
@@ -87,6 +122,7 @@ export async function sendManualProxyApprovalNotification(input: {
 }): Promise<void> {
   await sendProxyPushToUserDevices({
     userId: input.userId,
+    mode: "alert",
     title: `${input.agentLabel} wants to access ${input.serviceName}`,
     body: "Open to respond",
     data: {
@@ -97,6 +133,36 @@ export async function sendManualProxyApprovalNotification(input: {
       agent: input.agentLabel,
       service: input.serviceName,
       summary: input.actionSummary
+    }
+  })
+}
+
+export async function sendAutoProxyExecutionNotification(input: {
+  userId: string
+  targetUserDeviceId: string
+  requestId: string
+  agentLabel: string
+  action: string
+  serviceName: string
+  stage: "silent" | "fallback"
+}): Promise<void> {
+  await sendProxyPushToUserDevices({
+    userId: input.userId,
+    targetUserDeviceId: input.targetUserDeviceId,
+    mode: input.stage === "silent" ? "background" : "alert",
+    ...(input.stage === "fallback"
+      ? {
+          title: `${input.agentLabel} needs Snip to finish ${input.serviceName}`,
+          body: "Tap to open Snip and complete this request"
+        }
+      : {}),
+    data: {
+      type: "proxy_request_execute",
+      requestId: input.requestId,
+      action: input.action,
+      agent: input.agentLabel,
+      service: input.serviceName,
+      stage: input.stage
     }
   })
 }

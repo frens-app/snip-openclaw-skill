@@ -25,7 +25,7 @@ export const remindersCompleteContract = defineEndpoint({
   description: "Mark a reminder complete or incomplete",
   operationType: "UPDATE",
   defaultApprovalMode: "MANUAL",
-  validApprovalModes: ["MANUAL", "BLOCK"],
+  validApprovalModes: ["AUTO", "MANUAL", "BLOCK"],
   executionLocation: "IOS_DEVICE",
   authorityMode: "DEVICE_PERMISSION",
   requestBodySchema,

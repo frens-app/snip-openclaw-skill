@@ -23,7 +23,7 @@ export const remindersDeleteContract = defineEndpoint({
   description: "Delete a reminder",
   operationType: "DELETE",
   defaultApprovalMode: "MANUAL",
-  validApprovalModes: ["MANUAL", "BLOCK"],
+  validApprovalModes: ["AUTO", "MANUAL", "BLOCK"],
   executionLocation: "IOS_DEVICE",
   authorityMode: "DEVICE_PERMISSION",
   responseSchema,

@@ -4,7 +4,7 @@ import { generateAgentToken } from "../../lib/tokenGen.js"
 import { config } from "../../config.js"
 import { buildChatGptSetupMessage } from "../../services/agent-instruction-template.service.js"
 
-const setupMessageVersion = "v4-per-operation-runtime"
+const setupMessageVersion = "v5-pending-terminal-guardrails"
 
 function toDateOrNull(value?: string | null): Date | null {
   if (!value) {

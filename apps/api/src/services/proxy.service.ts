@@ -14,11 +14,18 @@ import { createApprovalRequest, waitForApproval } from "./approval.service.js"
 import { matchesPath } from "../lib/endpointMatcher.js"
 import { encryptionService } from "./encryption.service.js"
 import { googleAuthManager } from "./google-auth.service.js"
-import { resolveServiceName, sendAutoProxyInfoNotification } from "./proxy-notification.service.js"
+import {
+  resolveServiceName,
+  sendAutoProxyExecutionNotification,
+  sendAutoProxyInfoNotification
+} from "./proxy-notification.service.js"
 
 const DEFAULT_POLL_TIMEOUT_MS = 90_000
 const DEFAULT_AUTO_POLL_INTERVAL_MS = 1000
 const DEFAULT_MANUAL_OR_DEVICE_POLL_INTERVAL_MS = 2000
+const AUTO_EXECUTION_FALLBACK_AFTER_MS = 15_000
+const IOS_AUTO_NO_ELIGIBLE_DEVICE_REASON =
+  "No eligible iOS device with permission and push token is available for automatic execution"
 
 function logProxyDebug(message: string, metadata: Record<string, unknown>) {
   console.warn("[proxy-debug]", message, metadata)
@@ -241,9 +248,13 @@ function toProxySubmitResponse(input: {
   status: ProxyResult
   recommendedPollIntervalMs: number
 }): ProxySubmitResponse {
+  const completionState =
+    input.status === "PENDING" ? "NOT_COMPLETED" : input.status === "SUCCESS" ? "SUCCEEDED" : "FAILED"
+
   return {
     requestId: input.requestId,
     status: input.status,
+    completionState,
     pollTimeoutMs: DEFAULT_POLL_TIMEOUT_MS,
     recommendedPollIntervalMs: input.status === "PENDING" ? input.recommendedPollIntervalMs : 0
   }
@@ -272,15 +283,20 @@ function toProxyPollResponse(input: {
   pollAgainAfterMs?: number
   result?: ProxyResultEnvelope
 }): ProxyResultPollResponse {
+  const completionState =
+    input.status === "PENDING" ? "NOT_COMPLETED" : input.status === "SUCCESS" ? "SUCCEEDED" : "FAILED"
+
   if (input.status === "PENDING") {
     return {
       status: input.status,
+      completionState,
       pollAgainAfterMs: input.pollAgainAfterMs ?? DEFAULT_AUTO_POLL_INTERVAL_MS
     }
   }
 
   return {
     status: input.status,
+    completionState,
     pollAgainAfterMs: 0,
     ...(input.result ? { result: input.result } : {})
   }
@@ -300,18 +316,105 @@ function resolvePendingPollIntervalMs(input: {
 }
 
 function schedulePendingRequestTimeout(proxiedRequestId: string) {
+  logProxyDebug("pending timeout scheduled", {
+    requestId: proxiedRequestId,
+    timeoutMs: DEFAULT_POLL_TIMEOUT_MS
+  })
+
   const timeout = setTimeout(async () => {
-    await prisma.proxiedRequest.updateMany({
+    const existing = await prisma.proxiedRequest.findUnique({
+      where: { id: proxiedRequestId },
+      select: {
+        result: true,
+        autoExecutionTargetUserDeviceId: true
+      }
+    })
+
+    if (!existing || existing.result !== "PENDING") {
+      return
+    }
+
+    const timeoutReason = existing.autoExecutionTargetUserDeviceId
+      ? "iOS device did not report execution result within 90 seconds"
+      : resultReason("TIMEOUT")
+
+    const updated = await prisma.proxiedRequest.updateMany({
       where: {
         id: proxiedRequestId,
         result: "PENDING"
       },
       data: {
         result: "TIMEOUT",
-        resultReason: resultReason("TIMEOUT")
+        resultReason: timeoutReason
       }
     })
+
+    if (updated.count > 0) {
+      logProxyDebug("pending timeout finalized request", {
+        requestId: proxiedRequestId,
+        resultReason: timeoutReason
+      })
+    }
   }, DEFAULT_POLL_TIMEOUT_MS)
+
+  timeout.unref?.()
+}
+
+function scheduleAutoExecutionFallbackNotification(input: {
+  proxiedRequestId: string
+  userId: string
+  targetUserDeviceId: string
+  agentLabel: string
+  action: string
+  serviceName: string
+}) {
+  logProxyDebug("auto execution fallback scheduled", {
+    requestId: input.proxiedRequestId,
+    targetUserDeviceId: input.targetUserDeviceId,
+    delayMs: AUTO_EXECUTION_FALLBACK_AFTER_MS
+  })
+
+  const timeout = setTimeout(async () => {
+    const request = await prisma.proxiedRequest.findUnique({
+      where: { id: input.proxiedRequestId },
+      select: {
+        result: true,
+        autoExecutionTargetUserDeviceId: true
+      }
+    })
+
+    if (!request || request.result !== "PENDING") {
+      logProxyDebug("auto execution fallback skipped because request is no longer pending", {
+        requestId: input.proxiedRequestId,
+        currentResult: request?.result ?? null
+      })
+      return
+    }
+
+    if (request.autoExecutionTargetUserDeviceId !== input.targetUserDeviceId) {
+      logProxyDebug("auto execution fallback skipped because target device changed", {
+        requestId: input.proxiedRequestId,
+        expectedTargetUserDeviceId: input.targetUserDeviceId,
+        currentTargetUserDeviceId: request.autoExecutionTargetUserDeviceId ?? null
+      })
+      return
+    }
+
+    logProxyDebug("auto execution fallback push dispatching", {
+      requestId: input.proxiedRequestId,
+      targetUserDeviceId: input.targetUserDeviceId
+    })
+
+    await sendAutoProxyExecutionNotification({
+      userId: input.userId,
+      targetUserDeviceId: input.targetUserDeviceId,
+      requestId: input.proxiedRequestId,
+      agentLabel: input.agentLabel,
+      action: input.action,
+      serviceName: input.serviceName,
+      stage: "fallback"
+    })
+  }, AUTO_EXECUTION_FALLBACK_AFTER_MS)
 
   timeout.unref?.()
 }
@@ -527,14 +630,19 @@ async function resolveProxyRequest(agentOpaqueToken: string, request: ProxyReque
 }
 
 async function pickAutoExecutionTargetUserDeviceId(userApiConnectionId: string): Promise<string | null> {
-  const state = await prisma.userApiConnectionDeviceState.findFirst({
+  const states = await prisma.userApiConnectionDeviceState.findMany({
     where: {
-      userApiConnectionId,
-      permissionStatus: "GRANTED",
-      canBackgroundExecute: true
+      userApiConnectionId
     },
     include: {
-      userDevice: true
+      userDevice: {
+        select: {
+          id: true,
+          platform: true,
+          lastSeenAt: true,
+          pushToken: true
+        }
+      }
     },
     orderBy: [
       {
@@ -545,7 +653,27 @@ async function pickAutoExecutionTargetUserDeviceId(userApiConnectionId: string):
     ]
   })
 
-  return state?.userDeviceId ?? null
+  const target = states.find(
+    (state) =>
+      state.permissionStatus === "GRANTED" &&
+      state.userDevice.platform === "IOS" &&
+      Boolean(state.userDevice.pushToken)
+  )
+
+  logProxyDebug("auto execution target selection completed", {
+    userApiConnectionId,
+    selectedUserDeviceId: target?.userDeviceId ?? null,
+    candidateCount: states.length,
+    candidates: states.slice(0, 8).map((state) => ({
+      userDeviceId: state.userDeviceId,
+      permissionStatus: state.permissionStatus,
+      platform: state.userDevice.platform,
+      hasPushToken: Boolean(state.userDevice.pushToken),
+      lastSeenAt: state.userDevice.lastSeenAt?.toISOString() ?? null
+    }))
+  })
+
+  return target?.userDeviceId ?? null
 }
 
 async function callUpstream(options: {
@@ -775,6 +903,8 @@ export async function processProxyRequest(
   }
 
   const requestStartedAt = Date.now()
+  const serviceName = resolveServiceName(permission.endpoint.api.name, endpointPath)
+  const isAutoIOSExecution = executionLocation === "IOS_DEVICE" && permission.approvalMode === "AUTO"
 
   const createData: Prisma.ProxiedRequestUncheckedCreateInput = {
     agentTokenId: agentToken.id,
@@ -802,10 +932,22 @@ export async function processProxyRequest(
     createData.threadType = request.threadType
   }
 
-  if (executionLocation === "IOS_DEVICE" && permission.approvalMode === "AUTO") {
+  if (isAutoIOSExecution) {
     const targetUserDeviceId = await pickAutoExecutionTargetUserDeviceId(connection.id)
     if (targetUserDeviceId) {
       createData.autoExecutionTargetUserDeviceId = targetUserDeviceId
+      logProxyDebug("legacy iOS AUTO selected target device", {
+        userApiConnectionId: connection.id,
+        endpointSlug: permission.endpoint.slug,
+        targetUserDeviceId
+      })
+    } else {
+      createData.result = "UPSTREAM_ERROR"
+      createData.resultReason = IOS_AUTO_NO_ELIGIBLE_DEVICE_REASON
+      logProxyDebug("legacy iOS AUTO has no eligible target device", {
+        userApiConnectionId: connection.id,
+        endpointSlug: permission.endpoint.slug
+      })
     }
   }
 
@@ -813,14 +955,51 @@ export async function processProxyRequest(
     data: createData
   })
 
-  if (permission.approvalMode === "AUTO") {
-    await sendAutoProxyInfoNotification({
-      userId: agentToken.userId,
+  if (isAutoIOSExecution) {
+    logProxyDebug("legacy iOS AUTO proxied request created", {
       requestId: proxiedRequest.id,
-      agentLabel: agentToken.label,
-      action: permission.endpoint.slug,
-      serviceName: resolveServiceName(permission.endpoint.api.name, endpointPath)
+      status: proxiedRequest.result,
+      resultReason: proxiedRequest.resultReason,
+      targetUserDeviceId: proxiedRequest.autoExecutionTargetUserDeviceId ?? null
     })
+  }
+
+  if (permission.approvalMode === "AUTO") {
+    if (isAutoIOSExecution) {
+      if (proxiedRequest.result === "PENDING" && proxiedRequest.autoExecutionTargetUserDeviceId) {
+        logProxyDebug("legacy iOS AUTO sending silent execution push", {
+          requestId: proxiedRequest.id,
+          targetUserDeviceId: proxiedRequest.autoExecutionTargetUserDeviceId
+        })
+
+        await sendAutoProxyExecutionNotification({
+          userId: agentToken.userId,
+          targetUserDeviceId: proxiedRequest.autoExecutionTargetUserDeviceId,
+          requestId: proxiedRequest.id,
+          agentLabel: agentToken.label,
+          action: permission.endpoint.slug,
+          serviceName,
+          stage: "silent"
+        })
+
+        scheduleAutoExecutionFallbackNotification({
+          proxiedRequestId: proxiedRequest.id,
+          userId: agentToken.userId,
+          targetUserDeviceId: proxiedRequest.autoExecutionTargetUserDeviceId,
+          agentLabel: agentToken.label,
+          action: permission.endpoint.slug,
+          serviceName
+        })
+      }
+    } else {
+      await sendAutoProxyInfoNotification({
+        userId: agentToken.userId,
+        requestId: proxiedRequest.id,
+        agentLabel: agentToken.label,
+        action: permission.endpoint.slug,
+        serviceName
+      })
+    }
   }
 
   if (permission.approvalMode === "MANUAL") {
@@ -882,6 +1061,17 @@ export async function processProxyRequest(
   }
 
   if (executionLocation === "IOS_DEVICE") {
+    if (proxiedRequest.result !== "PENDING") {
+      return toProxyResponse({
+        requestUrl: proxiedRequest.requestUrl,
+        requestBody: request.body,
+        responseBody: (proxiedRequest.responseBody as Record<string, unknown> | null) ?? null,
+        result: proxiedRequest.result as ProxyResult,
+        resultReason: proxiedRequest.resultReason ?? resultReason(proxiedRequest.result as ProxyResult),
+        userContext: connection.userContext ?? undefined
+      })
+    }
+
     const completed = await waitForDeviceExecution(proxiedRequest.id)
 
     if (!completed) {
@@ -1226,6 +1416,7 @@ export async function createProxyRequest(
   const { agentToken, permission, httpMethod, endpointPath } = resolved
   const executionLocation =
     permission.endpoint.executionLocation ?? permission.endpoint.api.defaultExecutionLocation
+  const isAutoIOSExecution = executionLocation === "IOS_DEVICE" && permission.approvalMode === "AUTO"
 
   const connection = await prisma.userApiConnection.findUnique({
     where: {
@@ -1306,10 +1497,22 @@ export async function createProxyRequest(
     createData.resultReason = "Connected Google account is missing required Calendar scope for this action"
   }
 
-  if (executionLocation === "IOS_DEVICE" && permission.approvalMode === "AUTO" && createData.result === "PENDING") {
+  if (isAutoIOSExecution && createData.result === "PENDING") {
     const targetUserDeviceId = await pickAutoExecutionTargetUserDeviceId(connection.id)
     if (targetUserDeviceId) {
       createData.autoExecutionTargetUserDeviceId = targetUserDeviceId
+      logProxyDebug("iOS AUTO selected target device", {
+        userApiConnectionId: connection.id,
+        endpointSlug: permission.endpoint.slug,
+        targetUserDeviceId
+      })
+    } else {
+      createData.result = "UPSTREAM_ERROR"
+      createData.resultReason = IOS_AUTO_NO_ELIGIBLE_DEVICE_REASON
+      logProxyDebug("iOS AUTO has no eligible target device", {
+        userApiConnectionId: connection.id,
+        endpointSlug: permission.endpoint.slug
+      })
     }
   }
 
@@ -1317,7 +1520,24 @@ export async function createProxyRequest(
     data: createData
   })
 
+  if (isAutoIOSExecution) {
+    logProxyDebug("iOS AUTO proxied request created", {
+      requestId: proxiedRequest.id,
+      status: proxiedRequest.result,
+      resultReason: proxiedRequest.resultReason,
+      targetUserDeviceId: proxiedRequest.autoExecutionTargetUserDeviceId ?? null
+    })
+  }
+
   if (createData.result !== "PENDING") {
+    if (isAutoIOSExecution) {
+      logProxyDebug("iOS AUTO request resolved immediately (non-pending)", {
+        requestId: proxiedRequest.id,
+        status: createData.result,
+        resultReason: createData.resultReason
+      })
+    }
+
     return {
       response: toProxySubmitResponse({
         requestId: proxiedRequest.id,
@@ -1368,13 +1588,72 @@ export async function createProxyRequest(
     }
   }
 
+  const serviceName = resolveServiceName(permission.endpoint.api.name, endpointPath)
+
+  if (isAutoIOSExecution) {
+    if (!proxiedRequest.autoExecutionTargetUserDeviceId) {
+      await prisma.proxiedRequest.update({
+        where: { id: proxiedRequest.id },
+        data: {
+          result: "UPSTREAM_ERROR",
+          resultReason: IOS_AUTO_NO_ELIGIBLE_DEVICE_REASON
+        }
+      })
+
+      logProxyDebug("iOS AUTO request failed before push (missing target on created request)", {
+        requestId: proxiedRequest.id
+      })
+
+      return {
+        response: toProxySubmitResponse({
+          requestId: proxiedRequest.id,
+          status: "UPSTREAM_ERROR",
+          recommendedPollIntervalMs: 0
+        })
+      }
+    }
+
+    logProxyDebug("iOS AUTO sending silent execution push", {
+      requestId: proxiedRequest.id,
+      targetUserDeviceId: proxiedRequest.autoExecutionTargetUserDeviceId
+    })
+
+    await sendAutoProxyExecutionNotification({
+      userId: agentToken.userId,
+      targetUserDeviceId: proxiedRequest.autoExecutionTargetUserDeviceId,
+      requestId: proxiedRequest.id,
+      agentLabel: agentToken.label,
+      action: permission.endpoint.slug,
+      serviceName,
+      stage: "silent"
+    })
+
+    scheduleAutoExecutionFallbackNotification({
+      proxiedRequestId: proxiedRequest.id,
+      userId: agentToken.userId,
+      targetUserDeviceId: proxiedRequest.autoExecutionTargetUserDeviceId,
+      agentLabel: agentToken.label,
+      action: permission.endpoint.slug,
+      serviceName
+    })
+
+    schedulePendingRequestTimeout(proxiedRequest.id)
+    return {
+      response: toProxySubmitResponse({
+        requestId: proxiedRequest.id,
+        status: "PENDING",
+        recommendedPollIntervalMs: proxiedRequest.pendingPollIntervalMs
+      })
+    }
+  }
+
   if (permission.approvalMode === "AUTO") {
     await sendAutoProxyInfoNotification({
       userId: agentToken.userId,
       requestId: proxiedRequest.id,
       agentLabel: agentToken.label,
       action: permission.endpoint.slug,
-      serviceName: resolveServiceName(permission.endpoint.api.name, endpointPath)
+      serviceName
     })
   }
 
@@ -1440,6 +1719,15 @@ export async function getProxyRequestResult(
 
   const status = request.result as ProxyResult
   if (status === "PENDING") {
+    if (request.autoExecutionTargetUserDeviceId) {
+      logProxyDebug("iOS AUTO poll returned pending", {
+        requestId: request.id,
+        pollAgainAfterMs: request.pendingPollIntervalMs,
+        targetUserDeviceId: request.autoExecutionTargetUserDeviceId,
+        resultReason: request.resultReason ?? null
+      })
+    }
+
     return {
       response: toProxyPollResponse({
         status,
@@ -1447,6 +1735,15 @@ export async function getProxyRequestResult(
       }),
       unauthorized: false
     }
+  }
+
+  if (request.autoExecutionTargetUserDeviceId) {
+    logProxyDebug("iOS AUTO poll returned terminal status", {
+      requestId: request.id,
+      status,
+      resultReason: request.resultReason ?? null,
+      targetUserDeviceId: request.autoExecutionTargetUserDeviceId
+    })
   }
 
   return {

@@ -244,12 +244,19 @@ enum AgentApprovalMode: String, Codable, CaseIterable {
   case block = "BLOCK"
 }
 
+enum NotificationPermissionStatusValue: String, Codable {
+  case unknown = "UNKNOWN"
+  case enabled = "ENABLED"
+  case disabled = "DISABLED"
+}
+
 struct PermissionEndpointDTO: Codable, Identifiable {
   let id: String
   let slug: String
   let method: String
   let pathPattern: String
   let dangerLevel: String
+  let defaultApprovalMode: AgentApprovalMode?
   let validApprovalModes: [AgentApprovalMode]
   let description: String?
 }
@@ -346,6 +353,18 @@ struct ActivityItemDTO: Codable, Identifiable {
   let createdAt: Date
   let agentToken: AgentTokenSummaryDTO
   let approvalRequest: ApprovalSummaryDTO?
+}
+
+struct DeviceExecutionRequestDTO: Decodable {
+  let requestId: String
+  let requestUrl: String
+  let method: String
+  let requestBody: JSONValue?
+  let endpointContractKey: String?
+
+  var isAppleRemindersIOSRequest: Bool {
+    (endpointContractKey?.hasPrefix("apple-reminders:") ?? false) || requestUrl.hasPrefix("/reminders")
+  }
 }
 
 struct ProxyRequest: Codable {

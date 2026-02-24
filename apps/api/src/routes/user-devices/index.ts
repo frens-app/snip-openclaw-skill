@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from "fastify"
-import { DevicePlatform, PushProvider, prisma } from "@snip/db"
+import { DevicePlatform, NotificationPermissionStatus, PushProvider, prisma } from "@snip/db"
 
 function parsePlatform(input: string | undefined): DevicePlatform | null {
   if (!input) {
@@ -26,6 +26,27 @@ function parsePlatform(input: string | undefined): DevicePlatform | null {
   return null
 }
 
+function parseNotificationPermissionStatus(input: string | undefined): NotificationPermissionStatus | null {
+  if (input === undefined) {
+    return null
+  }
+
+  const normalized = input.trim().toUpperCase()
+  if (normalized === "UNKNOWN") {
+    return "UNKNOWN"
+  }
+
+  if (normalized === "ENABLED") {
+    return "ENABLED"
+  }
+
+  if (normalized === "DISABLED") {
+    return "DISABLED"
+  }
+
+  return null
+}
+
 const userDeviceRoutes: FastifyPluginAsync = async (app) => {
   app.post(
     "/upsert",
@@ -45,6 +66,7 @@ const userDeviceRoutes: FastifyPluginAsync = async (app) => {
         appVersion?: string
         buildNumber?: string
         pushToken?: string
+        notificationPermissionStatus?: string
       }
 
       const installId = body.installId?.trim()
@@ -55,6 +77,13 @@ const userDeviceRoutes: FastifyPluginAsync = async (app) => {
       const platform = parsePlatform(body.platform)
       if (!platform) {
         return reply.status(400).send({ message: "platform is required and must be IOS|ANDROID|MACOS|WEB" })
+      }
+
+      const notificationPermissionStatus = parseNotificationPermissionStatus(body.notificationPermissionStatus)
+      if (body.notificationPermissionStatus !== undefined && !notificationPermissionStatus) {
+        return reply
+          .status(400)
+          .send({ message: "notificationPermissionStatus must be UNKNOWN|ENABLED|DISABLED when provided" })
       }
 
       const now = new Date()
@@ -75,6 +104,12 @@ const userDeviceRoutes: FastifyPluginAsync = async (app) => {
           pushProvider: body.pushToken ? PushProvider.APNS : null,
           pushToken: body.pushToken?.trim() || null,
           pushTokenUpdatedAt: body.pushToken ? now : null,
+          ...(notificationPermissionStatus
+            ? {
+                notificationPermissionStatus,
+                notificationPermissionCheckedAt: now
+              }
+            : {}),
           lastSeenAt: now
         },
         create: {
@@ -88,6 +123,12 @@ const userDeviceRoutes: FastifyPluginAsync = async (app) => {
           pushProvider: body.pushToken ? PushProvider.APNS : null,
           pushToken: body.pushToken?.trim() || null,
           pushTokenUpdatedAt: body.pushToken ? now : null,
+          ...(notificationPermissionStatus
+            ? {
+                notificationPermissionStatus,
+                notificationPermissionCheckedAt: now
+              }
+            : {}),
           lastSeenAt: now
         }
       })
@@ -112,6 +153,7 @@ const userDeviceRoutes: FastifyPluginAsync = async (app) => {
         appVersion?: string
         buildNumber?: string
         pushToken?: string
+        notificationPermissionStatus?: string
       }
 
       const installId = body.installId?.trim()
@@ -133,6 +175,12 @@ const userDeviceRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const now = new Date()
+      const notificationPermissionStatus = parseNotificationPermissionStatus(body.notificationPermissionStatus)
+      if (body.notificationPermissionStatus !== undefined && !notificationPermissionStatus) {
+        return reply
+          .status(400)
+          .send({ message: "notificationPermissionStatus must be UNKNOWN|ENABLED|DISABLED when provided" })
+      }
 
       const updated = await prisma.userDevice.update({
         where: { id: existing.id },
@@ -143,6 +191,10 @@ const userDeviceRoutes: FastifyPluginAsync = async (app) => {
           pushProvider: body.pushToken ? PushProvider.APNS : existing.pushProvider,
           pushToken: body.pushToken?.trim() || existing.pushToken,
           pushTokenUpdatedAt: body.pushToken ? now : existing.pushTokenUpdatedAt,
+          notificationPermissionStatus: notificationPermissionStatus ?? existing.notificationPermissionStatus,
+          notificationPermissionCheckedAt: notificationPermissionStatus
+            ? now
+            : existing.notificationPermissionCheckedAt,
           lastSeenAt: now
         }
       })

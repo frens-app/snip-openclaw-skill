@@ -26,6 +26,7 @@ final class PushService: NSObject, ObservableObject {
       return
     }
 
+    let notificationPermissionStatus = await currentNotificationPermissionStatus()
     let metadata = DeviceMetadataPayload.current(pushToken: pushToken ?? sessionStore.pushTokenHex)
     let payload = UserDeviceUpsertPayload(
       installId: sessionStore.installId,
@@ -34,7 +35,8 @@ final class PushService: NSObject, ObservableObject {
       osVersion: metadata.osVersion,
       appVersion: metadata.appVersion,
       buildNumber: metadata.buildNumber,
-      pushToken: pushToken ?? sessionStore.pushTokenHex
+      pushToken: pushToken ?? sessionStore.pushTokenHex,
+      notificationPermissionStatus: notificationPermissionStatus
     )
 
     _ = try await apiClient.request(
@@ -42,6 +44,29 @@ final class PushService: NSObject, ObservableObject {
       method: "POST",
       body: payload
     ) as EmptyResponse
+  }
+
+  nonisolated func currentNotificationPermissionStatus() async -> NotificationPermissionStatusValue {
+    await withCheckedContinuation { continuation in
+      UNUserNotificationCenter.current().getNotificationSettings { settings in
+        continuation.resume(returning: Self.mapNotificationPermissionStatus(settings.authorizationStatus))
+      }
+    }
+  }
+
+  nonisolated private static func mapNotificationPermissionStatus(
+    _ status: UNAuthorizationStatus
+  ) -> NotificationPermissionStatusValue {
+    switch status {
+    case .authorized, .provisional, .ephemeral:
+      return .enabled
+    case .denied:
+      return .disabled
+    case .notDetermined:
+      return .unknown
+    @unknown default:
+      return .unknown
+    }
   }
 }
 
@@ -53,4 +78,5 @@ private struct UserDeviceUpsertPayload: Encodable {
   let appVersion: String?
   let buildNumber: String?
   let pushToken: String?
+  let notificationPermissionStatus: NotificationPermissionStatusValue
 }

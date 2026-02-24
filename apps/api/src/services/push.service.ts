@@ -6,9 +6,10 @@ import { config } from "../config.js"
 
 interface PushMessage {
   to: string
-  title: string
-  body: string
   data: PushData
+  mode: "alert" | "background"
+  title?: string
+  body?: string
 }
 
 class ApnsRequestError extends Error {
@@ -79,20 +80,29 @@ async function sendApnsMessage(message: PushMessage): Promise<void> {
       ":path": `/3/device/${message.to}`,
       authorization: `bearer ${apnsJwt}`,
       "apns-topic": config.apnsBundleId,
-      "apns-push-type": "alert",
+      "apns-push-type": message.mode === "background" ? "background" : "alert",
+      "apns-priority": message.mode === "background" ? "5" : "10",
       "content-type": "application/json"
     })
 
-    const payload = JSON.stringify({
-      aps: {
-        alert: {
-          title: message.title,
-          body: message.body
-        },
-        sound: "default"
-      },
-      data: message.data
-    })
+    const payload =
+      message.mode === "background"
+        ? JSON.stringify({
+            aps: {
+              "content-available": 1
+            },
+            data: message.data
+          })
+        : JSON.stringify({
+            aps: {
+              alert: {
+                title: message.title ?? "",
+                body: message.body ?? ""
+              },
+              sound: "default"
+            },
+            data: message.data
+          })
 
     let responseStatus = 0
     let responseBody = ""

@@ -115,18 +115,9 @@ struct HomeView: View {
       }
     }
     .onReceive(NotificationCenter.default.publisher(for: .didReceiveForegroundPushNotification)) { notification in
-      guard
-        let userInfo = notification.object as? [AnyHashable: Any],
-        let data = userInfo["data"] as? [AnyHashable: Any],
-        let type = data["type"] as? String,
-        type == "proxy_request_approval",
-        let requestId = data["requestId"] as? String,
-        !requestId.isEmpty
-      else {
+      guard let route = notification.object as? PushNotificationRoute else {
         return
       }
-
-      let approvalRequestId = data["approvalRequestId"] as? String
 
       Task { @MainActor in
         await loadPendingApprovals()
@@ -136,12 +127,7 @@ struct HomeView: View {
           return
         }
 
-        await openApprovalFromPush(
-          route: PushNotificationRoute(
-            requestId: requestId,
-            approvalRequestId: approvalRequestId
-          )
-        )
+        await openApprovalFromPush(route: route)
       }
     }
     .onChange(of: selectedApproval?.id) { _, _ in
@@ -1151,7 +1137,7 @@ private struct ProfileAvatar: View {
 }
 
 @MainActor
-private final class RemindersExecutionService {
+final class RemindersExecutionService {
   struct ExecutionResult {
     let requestUrl: String
     let result: String
@@ -1160,26 +1146,39 @@ private final class RemindersExecutionService {
   }
 
   private let store = EKEventStore()
-  private let isoFormatter: ISO8601DateFormatter = {
+  private let isoFormatterWithFractionalSeconds: ISO8601DateFormatter = {
     let formatter = ISO8601DateFormatter()
     formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     return formatter
   }()
+  private let isoFormatterWithoutFractionalSeconds: ISO8601DateFormatter = {
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime]
+    return formatter
+  }()
+  private let gregorianCalendar = Calendar(identifier: .gregorian)
 
   func execute(approval: ApprovalRequestDTO) async throws -> ExecutionResult {
     AppLogger.approvals.info(
       "Reminders execute start approvalId=\(approval.id, privacy: .public) method=\(approval.method, privacy: .public) requestUrl=\((approval.requestUrl ?? approval.endpoint), privacy: .public)"
     )
+    return try await execute(
+      requestUrl: approval.requestUrl ?? approval.endpoint,
+      method: approval.method,
+      requestBodyValue: approval.requestBodyValue
+    )
+  }
+
+  func execute(requestUrl: String, method: String, requestBodyValue: JSONValue?) async throws -> ExecutionResult {
     let permissionService = RemindersPermissionService()
     try await permissionService.ensurePermissionGranted()
-    AppLogger.approvals.info("Reminders permission granted for approvalId=\(approval.id, privacy: .public)")
+    AppLogger.approvals.info("Reminders permission granted for requestUrl=\(requestUrl, privacy: .public)")
 
-    let requestUrl = approval.requestUrl ?? approval.endpoint
     let parsedRequest = parseRequestUrl(requestUrl)
-    let method = approval.method.uppercased()
-    let payload = approval.requestBodyValue?.anyValue as? [String: Any]
+    let normalizedMethod = method.uppercased()
+    let payload = requestBodyValue?.anyValue as? [String: Any]
 
-    if method == "POST", parsedRequest.path == "/reminders" {
+    if normalizedMethod == "POST", parsedRequest.path == "/reminders" {
       AppLogger.approvals.info("Reminders execute branch=create")
       let body = try decodeRequiredBody(RemindersCreateRequest.self, payload: payload)
       let reminder = try createReminder(request: body)
@@ -1189,7 +1188,7 @@ private final class RemindersExecutionService {
       )
     }
 
-    if method == "PATCH", parsedRequest.path.hasPrefix("/reminders/"), !parsedRequest.path.hasSuffix("/complete") {
+    if normalizedMethod == "PATCH", parsedRequest.path.hasPrefix("/reminders/"), !parsedRequest.path.hasSuffix("/complete") {
       AppLogger.approvals.info("Reminders execute branch=update")
       let reminderId = String(parsedRequest.path.dropFirst("/reminders/".count))
       let body = try decodeRequiredBody(RemindersUpdateRequest.self, payload: payload)
@@ -1200,7 +1199,7 @@ private final class RemindersExecutionService {
       )
     }
 
-    if method == "POST", parsedRequest.path.hasPrefix("/reminders/"), parsedRequest.path.hasSuffix("/complete") {
+    if normalizedMethod == "POST", parsedRequest.path.hasPrefix("/reminders/"), parsedRequest.path.hasSuffix("/complete") {
       AppLogger.approvals.info("Reminders execute branch=complete")
       let reminderId = String(
         parsedRequest.path
@@ -1215,7 +1214,7 @@ private final class RemindersExecutionService {
       )
     }
 
-    if method == "DELETE", parsedRequest.path.hasPrefix("/reminders/"), parsedRequest.path != "/reminders" {
+    if normalizedMethod == "DELETE", parsedRequest.path.hasPrefix("/reminders/"), parsedRequest.path != "/reminders" {
       AppLogger.approvals.info("Reminders execute branch=delete")
       let reminderId = String(parsedRequest.path.dropFirst("/reminders/".count))
       let response = try await deleteReminder(reminderId: reminderId)
@@ -1225,7 +1224,7 @@ private final class RemindersExecutionService {
       )
     }
 
-    if method == "GET", parsedRequest.path == "/reminders/lists" {
+    if normalizedMethod == "GET", parsedRequest.path == "/reminders/lists" {
       AppLogger.approvals.info("Reminders execute branch=list-lists")
       let lists = fetchReminderLists()
       return try buildSuccessResult(
@@ -1234,7 +1233,7 @@ private final class RemindersExecutionService {
       )
     }
 
-    if method == "GET", parsedRequest.path.hasPrefix("/reminders/"), parsedRequest.path != "/reminders" {
+    if normalizedMethod == "GET", parsedRequest.path.hasPrefix("/reminders/"), parsedRequest.path != "/reminders" {
       AppLogger.approvals.info("Reminders execute branch=get-by-id")
       let reminderId = String(parsedRequest.path.dropFirst("/reminders/".count))
       let reminder = try await fetchReminder(reminderId: reminderId)
@@ -1244,7 +1243,7 @@ private final class RemindersExecutionService {
       )
     }
 
-    if method == "GET", parsedRequest.path == "/reminders" {
+    if normalizedMethod == "GET", parsedRequest.path == "/reminders" {
       AppLogger.approvals.info("Reminders execute branch=list-all")
       let reminders = try await fetchAllReminders(
         listId: parsedRequest.query["listId"],
@@ -1259,7 +1258,7 @@ private final class RemindersExecutionService {
     }
 
     throw APIError(
-      message: "Unsupported iOS Reminders request: \(method) \(parsedRequest.path)",
+      message: "Unsupported iOS Reminders request: \(normalizedMethod) \(parsedRequest.path)",
       code: "ios_reminders_unsupported"
     )
   }
@@ -1320,7 +1319,7 @@ private final class RemindersExecutionService {
     }
 
     if let dueDate = request.dueDate {
-      reminder.dueDateComponents = dateComponents(from: dueDate)
+      reminder.dueDateComponents = try dueDateComponents(from: dueDate)
     }
 
     if let priority = request.priority {
@@ -1351,7 +1350,7 @@ private final class RemindersExecutionService {
     }
 
     if let dueDate = request.dueDate {
-      reminder.dueDateComponents = dateComponents(from: dueDate)
+      reminder.dueDateComponents = try dueDateComponents(from: dueDate)
     }
 
     if let isCompleted = request.isCompleted {
@@ -1406,10 +1405,46 @@ private final class RemindersExecutionService {
   }
 
   private func dateComponents(from value: String) -> DateComponents? {
-    guard let date = isoFormatter.date(from: value) else {
+    let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+
+    if let date = isoFormatterWithFractionalSeconds.date(from: trimmed)
+      ?? isoFormatterWithoutFractionalSeconds.date(from: trimmed)
+    {
+      return Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+    }
+
+    let parts = trimmed.split(separator: "-")
+    guard
+      parts.count == 3,
+      let year = Int(parts[0]),
+      let month = Int(parts[1]),
+      let day = Int(parts[2])
+    else {
       return nil
     }
-    return Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+
+    var components = DateComponents()
+    components.calendar = gregorianCalendar
+    components.timeZone = TimeZone.current
+    components.year = year
+    components.month = month
+    components.day = day
+
+    guard gregorianCalendar.date(from: components) != nil else {
+      return nil
+    }
+
+    return components
+  }
+
+  private func dueDateComponents(from value: String) throws -> DateComponents {
+    guard let components = dateComponents(from: value) else {
+      throw APIError(
+        message: "Invalid dueDate. Use ISO datetime with timezone or date-only YYYY-MM-DD.",
+        code: "ios_reminders_invalid_payload"
+      )
+    }
+    return components
   }
 
   private func eventKitPriority(from value: ContractReminderPriority) -> Int {
@@ -1513,7 +1548,9 @@ private final class RemindersExecutionService {
   }
 
   private func reminderRecord(_ reminder: EKReminder) -> ReminderRecord {
-    let dueDate = reminder.dueDateComponents.flatMap { Calendar.current.date(from: $0) }.map { isoFormatter.string(from: $0) }
+    let dueDate = reminder.dueDateComponents
+      .flatMap { Calendar.current.date(from: $0) }
+      .map { isoFormatterWithFractionalSeconds.string(from: $0) }
     let priority = reminderPriority(from: reminder.priority)
 
     return ReminderRecord(

@@ -583,3 +583,86 @@ export async function submitOperationRequest(
 export async function pollOperationRequest(agentOpaqueToken: string, requestId: string) {
   return getProxyRequestResult(agentOpaqueToken, requestId)
 }
+
+export async function getOperationRequestTracking(agentOpaqueToken: string, requestId: string) {
+  const token = await prisma.agentToken.findUnique({
+    where: { token: agentOpaqueToken },
+    select: {
+      id: true,
+      isRevoked: true,
+      expiresAt: true
+    }
+  })
+
+  if (!token || token.isRevoked || (token.expiresAt && token.expiresAt <= new Date())) {
+    return {
+      tracking: null,
+      unauthorized: true
+    }
+  }
+
+  const request = await prisma.proxiedRequest.findUnique({
+    where: { id: requestId },
+    select: {
+      id: true,
+      agentTokenId: true,
+      result: true,
+      resultReason: true,
+      createdAt: true,
+      updatedAt: true,
+      durationMs: true,
+      pendingPollIntervalMs: true,
+      requestUrl: true,
+      httpMethod: true,
+      threadId: true,
+      threadType: true,
+      autoExecutionTargetUserDeviceId: true,
+      approvedBySessionId: true,
+      executedBySessionId: true,
+      approvalRequest: {
+        select: {
+          status: true,
+          createdAt: true,
+          respondedAt: true,
+          expiresAt: true
+        }
+      }
+    }
+  })
+
+  if (!request || request.agentTokenId !== token.id) {
+    return {
+      tracking: null,
+      unauthorized: false
+    }
+  }
+
+  return {
+    tracking: {
+      requestId: request.id,
+      status: request.result,
+      completionState:
+        request.result === "PENDING" ? "NOT_COMPLETED" : request.result === "SUCCESS" ? "SUCCEEDED" : "FAILED",
+      resultReason: request.resultReason,
+      createdAt: request.createdAt.toISOString(),
+      updatedAt: request.updatedAt.toISOString(),
+      durationMs: request.durationMs,
+      pollAgainAfterMs: request.result === "PENDING" ? request.pendingPollIntervalMs : 0,
+      method: request.httpMethod ?? "ACTION",
+      requestUrl: request.requestUrl,
+      threadId: request.threadId,
+      threadType: request.threadType,
+      autoExecutionTargetUserDeviceId: request.autoExecutionTargetUserDeviceId,
+      approval: {
+        required: Boolean(request.approvalRequest),
+        status: request.approvalRequest?.status ?? null,
+        requestedAt: request.approvalRequest?.createdAt.toISOString() ?? null,
+        respondedAt: request.approvalRequest?.respondedAt?.toISOString() ?? null,
+        expiresAt: request.approvalRequest?.expiresAt.toISOString() ?? null,
+        approvedBySessionId: request.approvedBySessionId
+      },
+      executedBySessionId: request.executedBySessionId
+    },
+    unauthorized: false
+  }
+}

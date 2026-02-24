@@ -23,7 +23,7 @@ yarn install
 
 Example `.env.local` values for ngrok-backed device testing:
 ```env
-DEV_NGROK_DOMAIN=bli.ngrok.dev
+DEV_NGROK_DOMAIN=bli.ngrok.app
 DEV_API_PORT=3001
 ```
 3. Start everything from root (recommended):

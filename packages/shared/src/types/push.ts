@@ -16,4 +16,13 @@ export interface ProxyRequestApprovalPushData {
   summary: string
 }
 
-export type PushData = ProxyRequestInfoPushData | ProxyRequestApprovalPushData
+export interface ProxyRequestExecutePushData {
+  type: "proxy_request_execute"
+  requestId: string
+  action: string
+  agent: string
+  service: string
+  stage: "silent" | "fallback"
+}
+
+export type PushData = ProxyRequestInfoPushData | ProxyRequestApprovalPushData | ProxyRequestExecutePushData

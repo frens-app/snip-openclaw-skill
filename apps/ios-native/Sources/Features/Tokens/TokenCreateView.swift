@@ -3,7 +3,7 @@ import UIKit
 
 struct TokenCreateView: View {
   @EnvironmentObject private var sessionStore: SessionStore
-  private static let latestSetupMessageVersion = "v4-per-operation-runtime"
+  private static let latestSetupMessageVersion = "v5-pending-terminal-guardrails"
 
   @State private var label = ""
   @State private var platform: AgentPlatform = .chatgpt
@@ -90,6 +90,12 @@ struct TokenCreateView: View {
                   } else {
                     Text("Mode: \(defaultMode(for: endpoint).rawValue)")
                       .font(.caption)
+                      .foregroundStyle(.secondary)
+                  }
+
+                  if api.slug == "apple-reminders" {
+                    Text("Runs on your device. AUTO is best effort; open the app if iOS delays background execution.")
+                      .font(.caption2)
                       .foregroundStyle(.secondary)
                   }
                 }
@@ -193,6 +199,9 @@ struct TokenCreateView: View {
 
   private func defaultMode(for endpoint: PermissionEndpointDTO) -> AgentApprovalMode {
     let modes = allowedModes(for: endpoint)
+    if let endpointDefault = endpoint.defaultApprovalMode, modes.contains(endpointDefault) {
+      return endpointDefault
+    }
     if modes.contains(.auto) {
       return .auto
     }

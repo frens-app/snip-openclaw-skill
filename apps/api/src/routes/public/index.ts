@@ -42,6 +42,7 @@ function submitPathForEndpoint(apiSlug: string, endpointSlug: string): string {
 
 const publicRoutes: FastifyPluginAsync = async (app) => {
   app.get("/openapi/v3.json", async (request, reply) => {
+    reply.header("Cache-Control", "no-store, max-age=0")
     const document = await readOpenApiV3Document()
     if (document) {
       const forwardedProto = request.headers["x-forwarded-proto"]
@@ -116,6 +117,9 @@ const publicRoutes: FastifyPluginAsync = async (app) => {
           notes: [
             "Submitted requests return immediately. Poll request status until terminal.",
             "If the user does not respond in time, result is TIMEOUT.",
+            "Do not narrate completion when completionState is NOT_COMPLETED (or status is PENDING).",
+            "Only narrate success when completionState is SUCCEEDED and status is SUCCESS.",
+            "If completionState is FAILED, explain result.resultReason and ask for next action."
           ],
         },
         schemaRefresh: {

@@ -32,6 +32,12 @@ export default function DocsHomePage() {
           <p style={{ marginBottom: 0 }}>
             <Link href="/reference">Open live API reference</Link>
           </p>
+          <p style={{ marginBottom: 0 }}>
+            <Link href="/test">Open operation test builder</Link>
+          </p>
+          <p style={{ marginBottom: 0 }}>
+            <Link href="/request-tracker">Open request tracker</Link>
+          </p>
         </section>
       </div>
     </main>

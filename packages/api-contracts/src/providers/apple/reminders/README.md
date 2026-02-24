@@ -1,3 +1,18 @@
 # validApprovalModes
 
-Only include APPROVAL and BLOCK for now because we don't yet know if we can enable notification-based auto approvals under the hood. It would require sending a notification that is executed on a background thread on a device that already has user permission approved for accessing Apple Reminders.
+Apple Reminders now supports `AUTO`, `MANUAL`, and `BLOCK`.
+
+`AUTO` is best-effort on iOS device execution:
+- the server first sends a silent push for background execution
+- if no device result arrives quickly, the server sends a visible push fallback
+- if still unresolved, the request times out and the agent receives a terminal failure
+
+This keeps the same 3-mode model while acknowledging iOS background delivery constraints.
+
+## reminders.create dueDate behavior
+
+- `dueDate` is optional.
+- Omit `dueDate` to create reminders with no due date/time.
+- If provided, `dueDate` accepts either:
+  - full ISO datetime with timezone (example: `2026-02-24T18:30:00-05:00`)
+  - date-only `YYYY-MM-DD` (example: `2026-02-24`)

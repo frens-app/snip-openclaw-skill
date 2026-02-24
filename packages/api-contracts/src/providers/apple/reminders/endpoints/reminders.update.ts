@@ -31,7 +31,7 @@ export const remindersUpdateContract = defineEndpoint({
   description: "Update a reminder",
   operationType: "UPDATE",
   defaultApprovalMode: "MANUAL",
-  validApprovalModes: ["MANUAL", "BLOCK"],
+  validApprovalModes: ["AUTO", "MANUAL", "BLOCK"],
   executionLocation: "IOS_DEVICE",
   authorityMode: "DEVICE_PERMISSION",
   requestBodySchema,

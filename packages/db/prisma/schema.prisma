@@ -62,6 +62,12 @@ enum PushProvider {
   APNS
 }
 
+enum NotificationPermissionStatus {
+  UNKNOWN
+  ENABLED
+  DISABLED
+}
+
 model UserDevice {
   // Canonical DB identifier for joins.
   id String @id @default(uuid()) @db.Uuid
@@ -84,6 +90,8 @@ model UserDevice {
   pushProvider       PushProvider? @map("push_provider")
   pushToken          String?       @map("push_token")
   pushTokenUpdatedAt DateTime?     @map("push_token_updated_at")
+  notificationPermissionStatus NotificationPermissionStatus @default(UNKNOWN) @map("notification_permission_status")
+  notificationPermissionCheckedAt DateTime? @map("notification_permission_checked_at")
 
   // Last heartbeat / last seen timestamp.
   lastSeenAt DateTime @default(now()) @map("last_seen_at")

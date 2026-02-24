@@ -103,6 +103,7 @@ async function main() {
           "UPSTREAM_ERROR",
           "TIMEOUT"
         ]),
+        completionState: z.enum(["NOT_COMPLETED", "SUCCEEDED", "FAILED"]),
         pollTimeoutMs: z.number().int().nonnegative(),
         recommendedPollIntervalMs: z.number().int().nonnegative()
       })

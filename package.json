@@ -8,7 +8,7 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "yarn workspace @snip/api-contracts build:swift && turbo dev --filter=@snip/api --filter=@snip/docs --filter=@snip/infra",
+    "dev": "yarn workspace @snip/api-contracts build:contracts && turbo dev --filter=@snip/api --filter=@snip/docs --filter=@snip/infra",
     "build": "turbo build",
     "lint": "turbo lint",
     "contracts:build": "yarn workspace @snip/api-contracts build:contracts",

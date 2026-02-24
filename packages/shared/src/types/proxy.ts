@@ -20,6 +20,8 @@ export type ProxyResult =
   | "UPSTREAM_ERROR"
   | "TIMEOUT"
 
+export type ProxyCompletionState = "NOT_COMPLETED" | "SUCCEEDED" | "FAILED"
+
 export interface ProxyResponse {
   requestUrl: string
   requestBody?: Record<string, unknown>
@@ -32,6 +34,7 @@ export interface ProxyResponse {
 export interface ProxySubmitResponse {
   requestId: string
   status: ProxyResult
+  completionState: ProxyCompletionState
   pollTimeoutMs: number
   recommendedPollIntervalMs: number
 }
@@ -46,6 +49,7 @@ export interface ProxyResultEnvelope {
 
 export interface ProxyResultPollResponse {
   status: ProxyResult
+  completionState: ProxyCompletionState
   pollAgainAfterMs: number
   result?: ProxyResultEnvelope
 }

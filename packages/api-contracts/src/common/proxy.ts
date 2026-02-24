@@ -24,6 +24,7 @@ export const ProxySubmitResponseV2Schema = z
   .object({
     requestId: NonEmptyStringSchema,
     status: ProxyResultSchema,
+    completionState: z.enum(["NOT_COMPLETED", "SUCCEEDED", "FAILED"]),
     pollTimeoutMs: z.number().int().nonnegative(),
     recommendedPollIntervalMs: z.number().int().nonnegative()
   })
@@ -42,6 +43,7 @@ export const ProxyResultEnvelopeV2Schema = z
 export const ProxyPollResponseV2Schema = z
   .object({
     status: ProxyResultSchema,
+    completionState: z.enum(["NOT_COMPLETED", "SUCCEEDED", "FAILED"]),
     pollAgainAfterMs: z.number().int().nonnegative(),
     result: ProxyResultEnvelopeV2Schema.optional()
   })

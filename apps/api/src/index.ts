@@ -9,6 +9,7 @@ import connectionRoutes from "./routes/connections/index.js"
 import tokenRoutes from "./routes/tokens/index.js"
 import permissionRoutes from "./routes/permissions/index.js"
 import approvalRoutes from "./routes/approvals/index.js"
+import deviceExecutionRoutes from "./routes/device-execution/index.js"
 import operationsV3Routes from "./routes/operations-v3/index.js"
 import operationRequestsV3Routes from "./routes/operation-requests-v3/index.js"
 import activityRoutes from "./routes/activity/index.js"
@@ -33,6 +34,7 @@ export function buildServer() {
   app.register(tokenRoutes, { prefix: "/tokens" })
   app.register(permissionRoutes, { prefix: "/permissions" })
   app.register(approvalRoutes, { prefix: "/approvals" })
+  app.register(deviceExecutionRoutes, { prefix: "/device-execution" })
   app.register(activityRoutes, { prefix: "/activity" })
   app.register(operationsV3Routes, { prefix: "/v3/operations" })
   app.register(operationRequestsV3Routes, { prefix: "/v3/operation-requests" })
