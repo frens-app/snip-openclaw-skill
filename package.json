@@ -8,8 +8,10 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "yarn workspace @snip/api-contracts build:contracts && turbo dev --filter=@snip/api --filter=@snip/docs --filter=@snip/infra",
-    "build": "turbo build",
+    "branding:generate": "node --import tsx scripts/generate-agent-branding.ts",
+    "branding:test": "node --import tsx scripts/generate-agent-branding.ts --check",
+    "dev": "yarn branding:generate && yarn workspace @snip/api-contracts build:contracts && turbo dev --filter=@snip/api --filter=@snip/docs --filter=@snip/infra",
+    "build": "yarn branding:test && turbo build",
     "lint": "turbo lint",
     "contracts:build": "yarn workspace @snip/api-contracts build:contracts",
     "contracts:check": "yarn workspace @snip/api-contracts lint && yarn workspace @snip/api-contracts build:contracts",
@@ -17,7 +19,7 @@
     "db:push": "turbo db:push --filter=@snip/db",
     "db:seed": "turbo db:seed --filter=@snip/db",
     "docs:dev": "yarn workspace @snip/docs dev",
-    "docs:build": "yarn workspace @snip/docs build",
+    "docs:build": "yarn branding:test && yarn workspace @snip/docs build",
     "docs:start": "yarn workspace @snip/docs start",
     "infra:up": "turbo up --filter=@snip/infra",
     "infra:down": "turbo down --filter=@snip/infra",

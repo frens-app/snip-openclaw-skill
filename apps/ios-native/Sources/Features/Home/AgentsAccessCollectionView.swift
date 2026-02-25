@@ -110,6 +110,7 @@ final class AgentAccessCell: UICollectionViewCell {
   private let lastUsedTitle = UILabel()
   private let lastUsedValue = UILabel()
   private let plusIcon = UIImageView(image: UIImage(systemName: "plus"))
+  private let logoBadgeView = UIView()
   private let logoImageView = UIImageView()
   private let gradientLayer = CAGradientLayer()
 
@@ -154,6 +155,14 @@ final class AgentAccessCell: UICollectionViewCell {
     logoImageView.contentMode = .scaleAspectFit
     logoImageView.isHidden = true
 
+    logoBadgeView.translatesAutoresizingMaskIntoConstraints = false
+    logoBadgeView.backgroundColor = .white
+    logoBadgeView.layer.cornerRadius = 8
+    logoBadgeView.layer.masksToBounds = true
+    logoBadgeView.layer.borderWidth = 0.5
+    logoBadgeView.layer.borderColor = UIColor.black.withAlphaComponent(0.08).cgColor
+    logoBadgeView.isHidden = true
+
     [titleLabel, connectedTitle, connectedValue, lastUsedTitle, lastUsedValue].forEach { label in
       label.translatesAutoresizingMaskIntoConstraints = false
       label.textColor = .white
@@ -173,17 +182,23 @@ final class AgentAccessCell: UICollectionViewCell {
 
     contentView.addSubview(stack)
     contentView.addSubview(plusIcon)
-    contentView.addSubview(logoImageView)
+    contentView.addSubview(logoBadgeView)
+    logoBadgeView.addSubview(logoImageView)
 
     NSLayoutConstraint.activate([
       stack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 12),
       stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -44),
       stack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 12),
 
-      logoImageView.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 10),
-      logoImageView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -10),
-      logoImageView.widthAnchor.constraint(equalToConstant: 24),
-      logoImageView.heightAnchor.constraint(equalToConstant: 24),
+      logoBadgeView.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 10),
+      logoBadgeView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -10),
+      logoBadgeView.widthAnchor.constraint(equalToConstant: 28),
+      logoBadgeView.heightAnchor.constraint(equalToConstant: 28),
+
+      logoImageView.centerXAnchor.constraint(equalTo: logoBadgeView.centerXAnchor),
+      logoImageView.centerYAnchor.constraint(equalTo: logoBadgeView.centerYAnchor),
+      logoImageView.widthAnchor.constraint(equalToConstant: 20),
+      logoImageView.heightAnchor.constraint(equalToConstant: 20),
 
       plusIcon.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
       plusIcon.centerYAnchor.constraint(equalTo: contentView.centerYAnchor, constant: -10),
@@ -195,8 +210,14 @@ final class AgentAccessCell: UICollectionViewCell {
   func configureCreate() {
     setGradientColors([UIColor.systemBlue.cgColor, UIColor.systemTeal.cgColor])
     plusIcon.isHidden = false
+    logoBadgeView.isHidden = true
     logoImageView.isHidden = true
     logoImageView.image = nil
+    titleLabel.textColor = .white
+    connectedTitle.textColor = .white
+    connectedValue.textColor = .white
+    lastUsedTitle.textColor = .white
+    lastUsedValue.textColor = .white
 
     titleLabel.text = "Create"
     titleLabel.textAlignment = .center
@@ -210,10 +231,17 @@ final class AgentAccessCell: UICollectionViewCell {
 
   func configureToken(_ model: AgentPermissionCardModel) {
     let platformKey = resolvedPlatformKey(platform: model.platform, agentName: model.agentName)
-    setGradientColors(tokenGradient(for: platformKey))
+    setGradientColors(AgentBranding.gradientColors(for: platformKey))
     plusIcon.isHidden = true
-    logoImageView.image = platformLogo(for: platformKey)
-    logoImageView.isHidden = logoImageView.image == nil
+    logoImageView.image = AgentBranding.logoImage(for: platformKey)
+    let shouldShowLogo = logoImageView.image != nil
+    logoBadgeView.isHidden = !shouldShowLogo
+    logoImageView.isHidden = !shouldShowLogo
+    titleLabel.textColor = AgentBranding.primaryTextColor(for: platformKey)
+    connectedTitle.textColor = AgentBranding.secondaryTextColor(for: platformKey)
+    connectedValue.textColor = AgentBranding.primaryTextColor(for: platformKey)
+    lastUsedTitle.textColor = AgentBranding.secondaryTextColor(for: platformKey)
+    lastUsedValue.textColor = AgentBranding.primaryTextColor(for: platformKey)
 
     titleLabel.text = model.agentName
     titleLabel.textAlignment = .left
@@ -222,39 +250,6 @@ final class AgentAccessCell: UICollectionViewCell {
     connectedValue.text = Self.relativeFormatter.localizedString(for: model.connectedAt, relativeTo: Date())
     lastUsedTitle.text = "Last used"
     lastUsedValue.text = model.lastUsedAt.map { Self.relativeFormatter.localizedString(for: $0, relativeTo: Date()) } ?? "Never"
-  }
-
-  private func tokenGradient(for platform: String?) -> [CGColor] {
-    switch platform?.uppercased() {
-    case "CLAUDE_CODE":
-      return [
-        UIColor(red: 0.96, green: 0.46, blue: 0.16, alpha: 1).cgColor,
-        UIColor(red: 0.93, green: 0.62, blue: 0.27, alpha: 1).cgColor
-      ]
-    case "OPENAI_CODEX":
-      return [
-        UIColor(red: 0.35, green: 0.80, blue: 0.76, alpha: 1).cgColor,
-        UIColor(red: 0.55, green: 0.86, blue: 0.81, alpha: 1).cgColor
-      ]
-    case "OPENCLAW":
-      return [
-        UIColor(red: 0.40, green: 0.56, blue: 0.96, alpha: 1).cgColor,
-        UIColor(red: 0.62, green: 0.74, blue: 0.99, alpha: 1).cgColor
-      ]
-    default:
-      return [UIColor.systemBlue.cgColor, UIColor.systemTeal.cgColor]
-    }
-  }
-
-  private func platformLogo(for platform: String?) -> UIImage? {
-    switch platform?.uppercased() {
-    case "CLAUDE_CODE":
-      return UIImage(named: "ClaudeLogo")
-    case "OPENAI_CODEX":
-      return UIImage(named: "ChatGPTLogo")
-    default:
-      return nil
-    }
   }
 
   private func resolvedPlatformKey(platform: String?, agentName: String) -> String? {

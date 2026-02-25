@@ -1,6 +1,9 @@
 import Link from "next/link"
+import { AGENT_BRANDING_BY_ID } from "../lib/agentBranding"
 
 export default function DocsHomePage() {
+  const supportedAgents = Object.values(AGENT_BRANDING_BY_ID)
+
   return (
     <main className="container">
       <div className="card" style={{ marginBottom: 12 }}>
@@ -40,6 +43,29 @@ export default function DocsHomePage() {
           </p>
         </section>
       </div>
+
+      <section className="card" style={{ marginTop: 12 }}>
+        <h2 style={{ marginTop: 0 }}>Supported Agent Branding</h2>
+        <div className="grid cols-2">
+          {supportedAgents.map((agent) => {
+            const idVar = agent.id.toLowerCase().replaceAll("_", "-")
+            return (
+              <div
+                key={agent.id}
+                className="card"
+                style={{
+                  background: `linear-gradient(135deg, var(--agent-${idVar}-gradient-start), var(--agent-${idVar}-gradient-end))`,
+                  color: `var(--agent-${idVar}-primary-text)`,
+                  borderColor: `var(--agent-${idVar}-border, transparent)`
+                }}
+              >
+                <strong>{agent.displayName}</strong>
+                <p style={{ marginBottom: 0, color: `var(--agent-${idVar}-secondary-text)` }}>{agent.id}</p>
+              </div>
+            )
+          })}
+        </div>
+      </section>
     </main>
   )
 }
