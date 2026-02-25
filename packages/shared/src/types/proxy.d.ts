@@ -7,7 +7,7 @@ export interface ProxyRequest {
     threadId?: string;
     threadType?: "conversation" | "agent" | string;
 }
-export type ProxyResult = "SUCCESS" | "USER_DECLINED" | "NO_PERMISSION" | "BLOCKED" | "RATE_LIMITED" | "EXPIRED" | "UPSTREAM_ERROR" | "TIMEOUT";
+export type ProxyResult = "PENDING_USER_APPROVAL" | "PENDING_EXECUTION" | "SUCCESS" | "USER_DECLINED" | "NO_PERMISSION" | "BLOCKED" | "RATE_LIMITED" | "EXPIRED" | "UPSTREAM_ERROR" | "TIMEOUT";
 export interface ProxyResponse {
     requestUrl: string;
     requestBody?: Record<string, unknown>;

@@ -1,5 +1,6 @@
 export const REQUEST_RESULTS = [
-    "PENDING",
+    "PENDING_USER_APPROVAL",
+    "PENDING_EXECUTION",
     "SUCCESS",
     "USER_DECLINED",
     "NO_PERMISSION",

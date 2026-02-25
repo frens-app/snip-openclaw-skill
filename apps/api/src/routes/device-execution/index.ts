@@ -55,7 +55,7 @@ const deviceExecutionRoutes: FastifyPluginAsync = async (app) => {
         return reply.status(404).send({ message: "Device execution request not found" })
       }
 
-      if (proxiedRequest.result !== "PENDING") {
+      if (proxiedRequest.result !== "PENDING_EXECUTION") {
         app.log.info(
           {
             requestId,
@@ -225,7 +225,7 @@ const deviceExecutionRoutes: FastifyPluginAsync = async (app) => {
         return reply.status(409).send({ message: "This request does not execute on iOS devices" })
       }
 
-      if (proxiedRequest.result !== "PENDING") {
+      if (proxiedRequest.result !== "PENDING_EXECUTION") {
         app.log.info(
           {
             requestId,
@@ -266,7 +266,7 @@ const deviceExecutionRoutes: FastifyPluginAsync = async (app) => {
       const updated = await prisma.proxiedRequest.updateMany({
         where: {
           id: proxiedRequest.id,
-          result: "PENDING"
+          result: "PENDING_EXECUTION"
         },
         data: updateData
       })

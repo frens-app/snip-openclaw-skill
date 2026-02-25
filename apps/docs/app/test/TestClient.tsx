@@ -33,6 +33,7 @@ type SubmitResponse = {
 
 type PollResponse = {
   status: string
+  completionState: string
   pollAgainAfterMs: number
   result?: Record<string, unknown>
 }
@@ -55,6 +56,7 @@ function isPollResponse(value: unknown): value is PollResponse {
   return (
     isObject(value) &&
     typeof value.status === "string" &&
+    typeof value.completionState === "string" &&
     typeof value.pollAgainAfterMs === "number"
   )
 }
@@ -216,7 +218,7 @@ export function TestClient() {
           throw new Error(`Poll failed (${pollRes.status})`)
         }
 
-        if (pollData.status !== "PENDING") {
+        if (pollData.completionState !== "NOT_COMPLETED") {
           setResponseJson(JSON.stringify({ requestId: submitData.requestId, ...pollData }, null, 2))
           setStatusText(`Completed with ${pollData.status}`)
           return

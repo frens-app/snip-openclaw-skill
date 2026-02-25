@@ -642,12 +642,19 @@ export async function getOperationRequestTracking(agentOpaqueToken: string, requ
       requestId: request.id,
       status: request.result,
       completionState:
-        request.result === "PENDING" ? "NOT_COMPLETED" : request.result === "SUCCESS" ? "SUCCEEDED" : "FAILED",
+        request.result === "PENDING_USER_APPROVAL" || request.result === "PENDING_EXECUTION"
+          ? "NOT_COMPLETED"
+          : request.result === "SUCCESS"
+            ? "SUCCEEDED"
+            : "FAILED",
       resultReason: request.resultReason,
       createdAt: request.createdAt.toISOString(),
       updatedAt: request.updatedAt.toISOString(),
       durationMs: request.durationMs,
-      pollAgainAfterMs: request.result === "PENDING" ? request.pendingPollIntervalMs : 0,
+      pollAgainAfterMs:
+        request.result === "PENDING_USER_APPROVAL" || request.result === "PENDING_EXECUTION"
+          ? request.pendingPollIntervalMs
+          : 0,
       method: request.httpMethod ?? "ACTION",
       requestUrl: request.requestUrl,
       threadId: request.threadId,

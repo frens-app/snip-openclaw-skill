@@ -93,7 +93,8 @@ async function main() {
       .object({
         requestId: z.string().min(1),
         status: z.enum([
-          "PENDING",
+          "PENDING_USER_APPROVAL",
+          "PENDING_EXECUTION",
           "SUCCESS",
           "USER_DECLINED",
           "NO_PERMISSION",

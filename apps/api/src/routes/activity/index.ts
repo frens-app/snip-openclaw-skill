@@ -16,7 +16,8 @@ const activityRoutes: FastifyPluginAsync = async (app) => {
         limit?: string
         cursor?: string
         result?:
-          | "PENDING"
+          | "PENDING_USER_APPROVAL"
+          | "PENDING_EXECUTION"
           | "SUCCESS"
           | "USER_DECLINED"
           | "NO_PERMISSION"

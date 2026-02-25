@@ -129,11 +129,17 @@ function resultReason(result: ProxiedRequestResult | ProxyResult, upstreamStatus
       return upstreamStatus
         ? `Upstream API returned HTTP ${upstreamStatus}`
         : "The upstream API request failed"
-    case "PENDING":
+    case "PENDING_USER_APPROVAL":
       return "Pending user approval"
+    case "PENDING_EXECUTION":
+      return "Pending execution"
   }
 
   return "Unknown result"
+}
+
+function isPendingResult(status: ProxiedRequestResult | ProxyResult): boolean {
+  return status === "PENDING_USER_APPROVAL" || status === "PENDING_EXECUTION"
 }
 
 async function waitForDeviceExecution(
@@ -162,7 +168,7 @@ async function waitForDeviceExecution(
       return null
     }
 
-    if (item.result !== "PENDING") {
+    if (!isPendingResult(item.result)) {
       return {
         requestUrl: item.requestUrl,
         responseBody: (item.responseBody as Record<string, unknown> | null) ?? null,
@@ -248,15 +254,18 @@ function toProxySubmitResponse(input: {
   status: ProxyResult
   recommendedPollIntervalMs: number
 }): ProxySubmitResponse {
-  const completionState =
-    input.status === "PENDING" ? "NOT_COMPLETED" : input.status === "SUCCESS" ? "SUCCEEDED" : "FAILED"
+  const completionState = isPendingResult(input.status)
+    ? "NOT_COMPLETED"
+    : input.status === "SUCCESS"
+      ? "SUCCEEDED"
+      : "FAILED"
 
   return {
     requestId: input.requestId,
     status: input.status,
     completionState,
     pollTimeoutMs: DEFAULT_POLL_TIMEOUT_MS,
-    recommendedPollIntervalMs: input.status === "PENDING" ? input.recommendedPollIntervalMs : 0
+    recommendedPollIntervalMs: isPendingResult(input.status) ? input.recommendedPollIntervalMs : 0
   }
 }
 
@@ -283,10 +292,13 @@ function toProxyPollResponse(input: {
   pollAgainAfterMs?: number
   result?: ProxyResultEnvelope
 }): ProxyResultPollResponse {
-  const completionState =
-    input.status === "PENDING" ? "NOT_COMPLETED" : input.status === "SUCCESS" ? "SUCCEEDED" : "FAILED"
+  const completionState = isPendingResult(input.status)
+    ? "NOT_COMPLETED"
+    : input.status === "SUCCESS"
+      ? "SUCCEEDED"
+      : "FAILED"
 
-  if (input.status === "PENDING") {
+  if (isPendingResult(input.status)) {
     return {
       status: input.status,
       completionState,
@@ -330,7 +342,7 @@ function schedulePendingRequestTimeout(proxiedRequestId: string) {
       }
     })
 
-    if (!existing || existing.result !== "PENDING") {
+    if (!existing || !isPendingResult(existing.result)) {
       return
     }
 
@@ -341,7 +353,9 @@ function schedulePendingRequestTimeout(proxiedRequestId: string) {
     const updated = await prisma.proxiedRequest.updateMany({
       where: {
         id: proxiedRequestId,
-        result: "PENDING"
+        result: {
+          in: ["PENDING_USER_APPROVAL", "PENDING_EXECUTION"]
+        }
       },
       data: {
         result: "TIMEOUT",
@@ -383,7 +397,7 @@ function scheduleAutoExecutionFallbackNotification(input: {
       }
     })
 
-    if (!request || request.result !== "PENDING") {
+    if (!request || request.result !== "PENDING_EXECUTION") {
       logProxyDebug("auto execution fallback skipped because request is no longer pending", {
         requestId: input.proxiedRequestId,
         currentResult: request?.result ?? null
@@ -912,10 +926,17 @@ export async function processProxyRequest(
     endpointId: permission.endpoint.id,
     httpMethod,
     requestUrl: endpointPath,
-    result: executionLocation === "IOS_DEVICE" || permission.approvalMode === "MANUAL" ? "PENDING" : "SUCCESS",
+    result:
+      executionLocation === "IOS_DEVICE"
+        ? "PENDING_EXECUTION"
+        : permission.approvalMode === "MANUAL"
+          ? "PENDING_USER_APPROVAL"
+          : "SUCCESS",
     resultReason:
-      executionLocation === "IOS_DEVICE" || permission.approvalMode === "MANUAL"
-        ? resultReason("PENDING")
+      executionLocation === "IOS_DEVICE"
+        ? resultReason("PENDING_EXECUTION")
+        : permission.approvalMode === "MANUAL"
+          ? resultReason("PENDING_USER_APPROVAL")
         : resultReason("SUCCESS"),
     apiConnectionCredentialVersionUsed: connection.credentialVersion
   }
@@ -966,7 +987,7 @@ export async function processProxyRequest(
 
   if (permission.approvalMode === "AUTO") {
     if (isAutoIOSExecution) {
-      if (proxiedRequest.result === "PENDING" && proxiedRequest.autoExecutionTargetUserDeviceId) {
+      if (proxiedRequest.result === "PENDING_EXECUTION" && proxiedRequest.autoExecutionTargetUserDeviceId) {
         logProxyDebug("legacy iOS AUTO sending silent execution push", {
           requestId: proxiedRequest.id,
           targetUserDeviceId: proxiedRequest.autoExecutionTargetUserDeviceId
@@ -1039,6 +1060,14 @@ export async function processProxyRequest(
           userContext: connection.userContext ?? undefined
         })
       }
+
+      await prisma.proxiedRequest.update({
+        where: { id: proxiedRequest.id },
+        data: {
+          result: "PENDING_EXECUTION",
+          resultReason: resultReason("PENDING_EXECUTION")
+        }
+      })
     } catch (error) {
       await prisma.proxiedRequest.update({
         where: { id: proxiedRequest.id },
@@ -1061,7 +1090,7 @@ export async function processProxyRequest(
   }
 
   if (executionLocation === "IOS_DEVICE") {
-    if (proxiedRequest.result !== "PENDING") {
+    if (proxiedRequest.result !== "PENDING_EXECUTION") {
       return toProxyResponse({
         requestUrl: proxiedRequest.requestUrl,
         requestBody: request.body,
@@ -1190,7 +1219,7 @@ async function executeProxiedRequestById(proxiedRequestId: string): Promise<void
     }
   })
 
-  if (!proxiedRequest || proxiedRequest.result !== "PENDING" || !proxiedRequest.endpoint) {
+  if (!proxiedRequest || proxiedRequest.result !== "PENDING_EXECUTION" || !proxiedRequest.endpoint) {
     return
   }
 
@@ -1447,8 +1476,11 @@ export async function createProxyRequest(
     endpointId: permission.endpoint.id,
     httpMethod,
     requestUrl: requestPathWithQuery,
-    result: "PENDING",
-    resultReason: resultReason("PENDING"),
+    result: permission.approvalMode === "MANUAL" ? "PENDING_USER_APPROVAL" : "PENDING_EXECUTION",
+    resultReason:
+      permission.approvalMode === "MANUAL"
+        ? resultReason("PENDING_USER_APPROVAL")
+        : resultReason("PENDING_EXECUTION"),
     pendingPollIntervalMs,
     apiConnectionCredentialVersionUsed: connection.credentialVersion
   }
@@ -1486,7 +1518,7 @@ export async function createProxyRequest(
   }
 
   if (
-    createData.result === "PENDING" &&
+    isPendingResult(createData.result as ProxyResult) &&
     !hasRequiredConnectionScope({
       apiSlug: permission.endpoint.api.slug,
       endpointSlug: permission.endpoint.slug,
@@ -1497,7 +1529,7 @@ export async function createProxyRequest(
     createData.resultReason = "Connected Google account is missing required Calendar scope for this action"
   }
 
-  if (isAutoIOSExecution && createData.result === "PENDING") {
+  if (isAutoIOSExecution && createData.result === "PENDING_EXECUTION") {
     const targetUserDeviceId = await pickAutoExecutionTargetUserDeviceId(connection.id)
     if (targetUserDeviceId) {
       createData.autoExecutionTargetUserDeviceId = targetUserDeviceId
@@ -1529,7 +1561,7 @@ export async function createProxyRequest(
     })
   }
 
-  if (createData.result !== "PENDING") {
+  if (!isPendingResult(createData.result as ProxyResult)) {
     if (isAutoIOSExecution) {
       logProxyDebug("iOS AUTO request resolved immediately (non-pending)", {
         requestId: proxiedRequest.id,
@@ -1582,7 +1614,7 @@ export async function createProxyRequest(
     return {
       response: toProxySubmitResponse({
         requestId: proxiedRequest.id,
-        status: "PENDING",
+        status: "PENDING_USER_APPROVAL",
         recommendedPollIntervalMs: proxiedRequest.pendingPollIntervalMs
       })
     }
@@ -1641,7 +1673,7 @@ export async function createProxyRequest(
     return {
       response: toProxySubmitResponse({
         requestId: proxiedRequest.id,
-        status: "PENDING",
+        status: "PENDING_EXECUTION",
         recommendedPollIntervalMs: proxiedRequest.pendingPollIntervalMs
       })
     }
@@ -1662,7 +1694,7 @@ export async function createProxyRequest(
     return {
       response: toProxySubmitResponse({
         requestId: proxiedRequest.id,
-        status: "PENDING",
+        status: "PENDING_EXECUTION",
         recommendedPollIntervalMs: proxiedRequest.pendingPollIntervalMs
       })
     }
@@ -1673,7 +1705,7 @@ export async function createProxyRequest(
   return {
     response: toProxySubmitResponse({
       requestId: proxiedRequest.id,
-      status: "PENDING",
+      status: "PENDING_EXECUTION",
       recommendedPollIntervalMs: proxiedRequest.pendingPollIntervalMs
     })
   }
@@ -1718,7 +1750,7 @@ export async function getProxyRequestResult(
   }
 
   const status = request.result as ProxyResult
-  if (status === "PENDING") {
+  if (isPendingResult(status)) {
     if (request.autoExecutionTargetUserDeviceId) {
       logProxyDebug("iOS AUTO poll returned pending", {
         requestId: request.id,

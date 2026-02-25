@@ -21,7 +21,8 @@ export const ApiAuthorityModeSchema = z.enum(API_AUTHORITY_MODES)
 export type ApiAuthorityMode = z.infer<typeof ApiAuthorityModeSchema>
 
 export const PROXY_RESULTS = [
-  "PENDING",
+  "PENDING_USER_APPROVAL",
+  "PENDING_EXECUTION",
   "SUCCESS",
   "USER_DECLINED",
   "NO_PERMISSION",

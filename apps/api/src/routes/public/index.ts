@@ -117,7 +117,8 @@ const publicRoutes: FastifyPluginAsync = async (app) => {
           notes: [
             "Submitted requests return immediately. Poll request status until terminal.",
             "If the user does not respond in time, result is TIMEOUT.",
-            "Do not narrate completion when completionState is NOT_COMPLETED (or status is PENDING).",
+            "Do not narrate completion when completionState is NOT_COMPLETED (or status is PENDING_USER_APPROVAL/PENDING_EXECUTION).",
+            "When status is PENDING_USER_APPROVAL, the user must manually approve the request in Snip before execution can continue.",
             "Only narrate success when completionState is SUCCEEDED and status is SUCCESS.",
             "If completionState is FAILED, explain result.resultReason and ask for next action."
           ],

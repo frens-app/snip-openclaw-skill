@@ -237,6 +237,8 @@ const approvalRoutes: FastifyPluginAsync = async (app) => {
             id: approval.proxiedRequestId
           },
           data: {
+            result: "PENDING_EXECUTION",
+            resultReason: "Pending execution",
             approvedBySessionId: request.authUser.sessionId
           }
         })
