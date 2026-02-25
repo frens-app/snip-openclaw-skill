@@ -25,7 +25,7 @@ const responseSchema = ReminderSchema
 export const remindersUpdateContract = defineEndpoint({
   apiSlug: "apple-reminders",
   apiName: "Apple Reminders",
-  endpointSlug: "reminders.update",
+  operationSlug: "reminders.update",
   httpMethod: "PATCH",
   pathPattern: "/reminders/{reminderId}",
   description: "Update a reminder",

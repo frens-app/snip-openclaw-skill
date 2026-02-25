@@ -22,12 +22,12 @@ struct RootView: View {
           ConnectionsView()
         case .connectionSettings(let connectionId):
           ConnectionSettingsView(connectionId: connectionId)
-        case .tokens:
-          TokensView()
-        case .tokenCreate:
-          TokenCreateView()
-        case .tokenSettings(let tokenId):
-          TokenSettingsView(tokenId: tokenId)
+        case .agentClients:
+          AgentClientsView()
+        case .agentClientCreate:
+          AgentClientCreateView()
+        case .agentClientSettings(let clientId):
+          AgentClientSettingsView(clientId: clientId)
         case .approvals:
           ApprovalsView()
         case .activity:

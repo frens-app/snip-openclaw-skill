@@ -22,15 +22,15 @@ const deviceExecutionRoutes: FastifyPluginAsync = async (app) => {
         "device-execution GET received"
       )
 
-      const proxiedRequest = await prisma.proxiedRequest.findUnique({
+      const operationRequest = await prisma.operationRequest.findUnique({
         where: { id: requestId },
         include: {
-          agentToken: {
+          agentClient: {
             select: {
               userId: true
             }
           },
-          endpoint: {
+          operation: {
             include: {
               api: {
                 select: {
@@ -43,7 +43,7 @@ const deviceExecutionRoutes: FastifyPluginAsync = async (app) => {
         }
       })
 
-      if (!proxiedRequest || proxiedRequest.agentToken.userId !== request.authUser.userId) {
+      if (!operationRequest || operationRequest.agentClient.userId !== request.authUser.userId) {
         app.log.warn(
           {
             requestId,
@@ -55,11 +55,11 @@ const deviceExecutionRoutes: FastifyPluginAsync = async (app) => {
         return reply.status(404).send({ message: "Device execution request not found" })
       }
 
-      if (proxiedRequest.result !== "PENDING_EXECUTION") {
+      if (operationRequest.result !== "PENDING_EXECUTION") {
         app.log.info(
           {
             requestId,
-            result: proxiedRequest.result,
+            result: operationRequest.result,
             userDeviceId: request.authUser.userDeviceId
           },
           "device-execution GET denied: request not pending"
@@ -68,13 +68,13 @@ const deviceExecutionRoutes: FastifyPluginAsync = async (app) => {
       }
 
       if (
-        !proxiedRequest.autoExecutionTargetUserDeviceId ||
-        proxiedRequest.autoExecutionTargetUserDeviceId !== request.authUser.userDeviceId
+        !operationRequest.autoExecutionTargetUserDeviceId ||
+        operationRequest.autoExecutionTargetUserDeviceId !== request.authUser.userDeviceId
       ) {
         app.log.warn(
           {
             requestId,
-            targetUserDeviceId: proxiedRequest.autoExecutionTargetUserDeviceId ?? null,
+            targetUserDeviceId: operationRequest.autoExecutionTargetUserDeviceId ?? null,
             callerUserDeviceId: request.authUser.userDeviceId
           },
           "device-execution GET denied: wrong target device"
@@ -82,18 +82,18 @@ const deviceExecutionRoutes: FastifyPluginAsync = async (app) => {
         return reply.status(403).send({ message: "This request is targeted to a different user device" })
       }
 
-      const endpoint = proxiedRequest.endpoint
-      if (!endpoint) {
+      const operation = operationRequest.operation
+      if (!operation) {
         app.log.warn(
           {
             requestId
           },
-          "device-execution GET denied: endpoint metadata missing"
+          "device-execution GET denied: operation metadata missing"
         )
         return reply.status(409).send({ message: "Device execution metadata is unavailable for this request" })
       }
 
-      const executionLocation = endpoint.executionLocation ?? endpoint.api.defaultExecutionLocation
+      const executionLocation = operation.executionLocation ?? operation.api.defaultExecutionLocation
       if (executionLocation !== "IOS_DEVICE") {
         app.log.warn(
           {
@@ -108,18 +108,18 @@ const deviceExecutionRoutes: FastifyPluginAsync = async (app) => {
       app.log.info(
         {
           requestId,
-          endpointContractKey: `${endpoint.api.slug}:${endpoint.slug}`,
+          operationKey: operation.key,
           userDeviceId: request.authUser.userDeviceId
         },
         "device-execution GET returning execution payload"
       )
 
       return {
-        requestId: proxiedRequest.id,
-        requestUrl: proxiedRequest.requestUrl,
-        method: proxiedRequest.httpMethod ?? "ACTION",
-        requestBody: (proxiedRequest.requestBody as Record<string, unknown> | null) ?? null,
-        endpointContractKey: `${endpoint.api.slug}:${endpoint.slug}`
+        requestId: operationRequest.id,
+        requestUrl: operationRequest.requestUrl,
+        method: operationRequest.httpMethod ?? null,
+        requestBody: (operationRequest.requestBody as Record<string, unknown> | null) ?? null,
+        operationKey: operation.key
       }
     }
   )
@@ -136,14 +136,16 @@ const deviceExecutionRoutes: FastifyPluginAsync = async (app) => {
 
       const { requestId } = request.params as { requestId: string }
       const body = (request.body ?? {}) as {
-        result?: "SUCCESS" | "UPSTREAM_ERROR"
+        result?: "SUCCESS" | "UNSUPPORTED_OPERATION" | "UPSTREAM_ERROR"
         resultReason?: string
         requestUrl?: string
         responseBodyJson?: string
       }
 
-      if (!body.result || !["SUCCESS", "UPSTREAM_ERROR"].includes(body.result)) {
-        return reply.status(400).send({ message: "result must be SUCCESS or UPSTREAM_ERROR" })
+      if (!body.result || !["SUCCESS", "UNSUPPORTED_OPERATION", "UPSTREAM_ERROR"].includes(body.result)) {
+        return reply
+          .status(400)
+          .send({ message: "result must be SUCCESS, UNSUPPORTED_OPERATION, or UPSTREAM_ERROR" })
       }
 
       app.log.info(
@@ -156,15 +158,15 @@ const deviceExecutionRoutes: FastifyPluginAsync = async (app) => {
         "device-execution POST result received"
       )
 
-      const proxiedRequest = await prisma.proxiedRequest.findUnique({
+      const operationRequest = await prisma.operationRequest.findUnique({
         where: { id: requestId },
         include: {
-          agentToken: {
+          agentClient: {
             select: {
               userId: true
             }
           },
-          endpoint: {
+          operation: {
             include: {
               api: {
                 select: {
@@ -176,7 +178,7 @@ const deviceExecutionRoutes: FastifyPluginAsync = async (app) => {
         }
       })
 
-      if (!proxiedRequest || proxiedRequest.agentToken.userId !== request.authUser.userId) {
+      if (!operationRequest || operationRequest.agentClient.userId !== request.authUser.userId) {
         app.log.warn(
           {
             requestId,
@@ -188,13 +190,13 @@ const deviceExecutionRoutes: FastifyPluginAsync = async (app) => {
       }
 
       if (
-        !proxiedRequest.autoExecutionTargetUserDeviceId ||
-        proxiedRequest.autoExecutionTargetUserDeviceId !== request.authUser.userDeviceId
+        !operationRequest.autoExecutionTargetUserDeviceId ||
+        operationRequest.autoExecutionTargetUserDeviceId !== request.authUser.userDeviceId
       ) {
         app.log.warn(
           {
             requestId,
-            targetUserDeviceId: proxiedRequest.autoExecutionTargetUserDeviceId ?? null,
+            targetUserDeviceId: operationRequest.autoExecutionTargetUserDeviceId ?? null,
             callerUserDeviceId: request.authUser.userDeviceId
           },
           "device-execution POST denied: wrong target device"
@@ -202,18 +204,18 @@ const deviceExecutionRoutes: FastifyPluginAsync = async (app) => {
         return reply.status(403).send({ message: "This request is targeted to a different user device" })
       }
 
-      const endpoint = proxiedRequest.endpoint
-      if (!endpoint) {
+      const operation = operationRequest.operation
+      if (!operation) {
         app.log.warn(
           {
             requestId
           },
-          "device-execution POST denied: endpoint metadata missing"
+          "device-execution POST denied: operation metadata missing"
         )
         return reply.status(409).send({ message: "Device execution metadata is unavailable for this request" })
       }
 
-      const executionLocation = endpoint.executionLocation ?? endpoint.api.defaultExecutionLocation
+      const executionLocation = operation.executionLocation ?? operation.api.defaultExecutionLocation
       if (executionLocation !== "IOS_DEVICE") {
         app.log.warn(
           {
@@ -225,29 +227,31 @@ const deviceExecutionRoutes: FastifyPluginAsync = async (app) => {
         return reply.status(409).send({ message: "This request does not execute on iOS devices" })
       }
 
-      if (proxiedRequest.result !== "PENDING_EXECUTION") {
+      if (operationRequest.result !== "PENDING_EXECUTION") {
         app.log.info(
           {
             requestId,
-            existingResult: proxiedRequest.result
+            existingResult: operationRequest.result
           },
           "device-execution POST ignored: request already terminal"
         )
         return {
-          requestId: proxiedRequest.id,
-          result: proxiedRequest.result,
-          resultReason: proxiedRequest.resultReason
+          requestId: operationRequest.id,
+          result: operationRequest.result,
+          resultReason: operationRequest.resultReason
         }
       }
 
-      const updateData: Prisma.ProxiedRequestUncheckedUpdateInput = {
+      const updateData: Prisma.OperationRequestUncheckedUpdateInput = {
         result: body.result,
         resultReason:
           body.resultReason?.trim() ||
           (body.result === "SUCCESS"
             ? "Request completed on iOS device"
-            : "iOS device execution failed"),
-        durationMs: Math.max(Date.now() - proxiedRequest.createdAt.getTime(), 0),
+            : body.result === "UNSUPPORTED_OPERATION"
+              ? "Operation key is not supported by this app version"
+              : "iOS device execution failed"),
+        durationMs: Math.max(Date.now() - operationRequest.createdAt.getTime(), 0),
         executedBySessionId: request.authUser.sessionId
       }
 
@@ -263,17 +267,17 @@ const deviceExecutionRoutes: FastifyPluginAsync = async (app) => {
         }
       }
 
-      const updated = await prisma.proxiedRequest.updateMany({
+      const updated = await prisma.operationRequest.updateMany({
         where: {
-          id: proxiedRequest.id,
+          id: operationRequest.id,
           result: "PENDING_EXECUTION"
         },
         data: updateData
       })
 
       if (updated.count === 0) {
-        const latest = await prisma.proxiedRequest.findUnique({
-          where: { id: proxiedRequest.id },
+        const latest = await prisma.operationRequest.findUnique({
+          where: { id: operationRequest.id },
           select: {
             id: true,
             result: true,
@@ -284,15 +288,15 @@ const deviceExecutionRoutes: FastifyPluginAsync = async (app) => {
         app.log.info(
           {
             requestId,
-            latestResult: latest?.result ?? proxiedRequest.result
+            latestResult: latest?.result ?? operationRequest.result
           },
           "device-execution POST race: request already resolved by another writer"
         )
 
         return {
-          requestId: latest?.id ?? proxiedRequest.id,
-          result: latest?.result ?? proxiedRequest.result,
-          resultReason: latest?.resultReason ?? proxiedRequest.resultReason
+          requestId: latest?.id ?? operationRequest.id,
+          result: latest?.result ?? operationRequest.result,
+          resultReason: latest?.resultReason ?? operationRequest.resultReason
         }
       }
 
@@ -305,7 +309,7 @@ const deviceExecutionRoutes: FastifyPluginAsync = async (app) => {
       )
 
       return {
-        requestId: proxiedRequest.id,
+        requestId: operationRequest.id,
         result: body.result,
         resultReason: updateData.resultReason
       }

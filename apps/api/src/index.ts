@@ -31,7 +31,7 @@ export function buildServer() {
   app.register(authRoutes, { prefix: "/auth" })
   app.register(userDeviceRoutes, { prefix: "/user-devices" })
   app.register(connectionRoutes, { prefix: "/connections" })
-  app.register(tokenRoutes, { prefix: "/tokens" })
+  app.register(tokenRoutes, { prefix: "/agents" })
   app.register(permissionRoutes, { prefix: "/permissions" })
   app.register(approvalRoutes, { prefix: "/approvals" })
   app.register(deviceExecutionRoutes, { prefix: "/device-execution" })

@@ -1,6 +1,10 @@
 import type { FastifyPluginAsync } from "fastify"
-import { AgentPlatform, prisma } from "@snip/db"
-import { generateAgentToken } from "../../lib/tokenGen.js"
+import { AgentAuthMethod, AgentPlatform, prisma } from "@snip/db"
+import {
+  generateAgentToken,
+  getAgentBearerTokenPrefix,
+  hashAgentBearerToken
+} from "../../lib/tokenGen.js"
 import { config } from "../../config.js"
 import { buildChatGptSetupMessage } from "../../services/agent-instruction-template.service.js"
 
@@ -14,15 +18,26 @@ function toDateOrNull(value?: string | null): Date | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed
 }
 
-function parseAgentPlatform(input?: string | null): AgentPlatform {
-  const normalized = input?.trim().toUpperCase()
-  if (normalized === "CLAUDE") {
-    return "CLAUDE"
+function parseAgentPlatform(input?: string | null): AgentPlatform | null {
+  if (input === undefined || input === null) {
+    return null
   }
-  if (normalized === "CHATGPT") {
-    return "CHATGPT"
+
+  const normalized = input.trim().toUpperCase()
+  if (normalized === "CLAUDE_CODE") {
+    return "CLAUDE_CODE"
   }
-  return "OTHER"
+  if (normalized === "OPENAI_CODEX") {
+    return "OPENAI_CODEX"
+  }
+  if (normalized === "OPENCLAW") {
+    return "OPENCLAW"
+  }
+  if (normalized === "OTHER") {
+    return "OTHER"
+  }
+
+  return null
 }
 
 function parseMaxRequestsPerHour(input?: number | null): number | null {
@@ -39,36 +54,81 @@ function parseMaxRequestsPerHour(input?: number | null): number | null {
   return value
 }
 
+type PermissionInput = {
+  operationKey: string
+  approvalMode: "AUTO" | "MANUAL" | "BLOCK"
+}
+
+type OperationRecord = {
+  key: string
+  validApprovalModes: ("AUTO" | "MANUAL" | "BLOCK")[]
+}
+
 function findInvalidApprovalMode(
-  permissions: { endpointId: string; approvalMode: "AUTO" | "MANUAL" | "BLOCK" }[],
-  endpoints: { id: string; slug: string; validApprovalModes: ("AUTO" | "MANUAL" | "BLOCK")[] }[]
+  permissions: PermissionInput[],
+  operations: OperationRecord[]
 ):
   | {
-      endpointId: string
-      endpointSlug: string
+      operationKey: string
       approvalMode: "AUTO" | "MANUAL" | "BLOCK"
       validApprovalModes: ("AUTO" | "MANUAL" | "BLOCK")[]
     }
   | null {
-  const endpointMap = new Map(endpoints.map((endpoint) => [endpoint.id, endpoint]))
+  const operationMap = new Map(operations.map((operation) => [operation.key, operation]))
 
   for (const permission of permissions) {
-    const endpoint = endpointMap.get(permission.endpointId)
-    if (!endpoint) {
+    const operation = operationMap.get(permission.operationKey)
+    if (!operation) {
       continue
     }
 
-    if (!endpoint.validApprovalModes.includes(permission.approvalMode)) {
+    if (!operation.validApprovalModes.includes(permission.approvalMode)) {
       return {
-        endpointId: permission.endpointId,
-        endpointSlug: endpoint.slug,
+        operationKey: permission.operationKey,
         approvalMode: permission.approvalMode,
-        validApprovalModes: endpoint.validApprovalModes
+        validApprovalModes: operation.validApprovalModes
       }
     }
   }
 
   return null
+}
+
+function operationSlugFromKey(operationKey: string): string {
+  const [, slug] = operationKey.split(":")
+  return slug ?? operationKey
+}
+
+function toPermissionSummary(permission: {
+  id: string
+  operationKey: string
+  approvalMode: "AUTO" | "MANUAL" | "BLOCK"
+  expiresAt: Date | null
+  operation: {
+    description: string | null
+    displayName: string | null
+    httpMethod: string | null
+    pathPattern: string | null
+    api: {
+      name: string
+      slug: string
+    }
+  }
+}) {
+  return {
+    id: permission.id,
+    operationKey: permission.operationKey,
+    operationSlug: operationSlugFromKey(permission.operationKey),
+    displayName: permission.operation.displayName,
+    operationDescription: permission.operation.description,
+    apiName: permission.operation.api.name,
+    apiSlug: permission.operation.api.slug,
+    httpMethod: permission.operation.httpMethod,
+    pathPattern: permission.operation.pathPattern,
+    method: permission.operation.httpMethod ?? "ACTION",
+    approvalMode: permission.approvalMode,
+    expiresAt: permission.expiresAt
+  }
 }
 
 const tokenRoutes: FastifyPluginAsync = async (app) => {
@@ -88,7 +148,7 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
         maxRequestsPerHour?: number | null
         expiresAt?: string | null
         permissions?: {
-          endpointId: string
+          operationKey: string
           approvalMode: "AUTO" | "MANUAL" | "BLOCK"
           expiresAt?: string | null
         }[]
@@ -97,6 +157,11 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
       const label = body?.label?.trim()
       if (!label) {
         return reply.status(400).send({ message: "label is required" })
+      }
+
+      const parsedPlatform = parseAgentPlatform(body.platform)
+      if (body.platform !== undefined && parsedPlatform === null) {
+        return reply.status(400).send({ message: "platform must be CLAUDE_CODE, OPENAI_CODEX, OPENCLAW, or OTHER" })
       }
 
       const parsedMaxRequestsPerHour = parseMaxRequestsPerHour(body.maxRequestsPerHour)
@@ -109,57 +174,73 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
         return reply.status(400).send({ message: "At least one permission is required" })
       }
 
-      const endpointIds = [...new Set(permissions.map((permission) => permission.endpointId))]
-      const endpoints = await prisma.apiEndpoint.findMany({
+      const operationKeys = [...new Set(permissions.map((permission) => permission.operationKey))]
+      const operations = await prisma.apiOperation.findMany({
         where: {
-          id: {
-            in: endpointIds
+          key: {
+            in: operationKeys
           }
         },
         select: {
-          id: true,
-          slug: true,
+          key: true,
           validApprovalModes: true
         }
       })
 
-      if (endpoints.length !== endpointIds.length) {
-        return reply.status(400).send({ message: "One or more endpointIds are invalid" })
+      if (operations.length !== operationKeys.length) {
+        return reply.status(400).send({ message: "One or more operationKeys are invalid" })
       }
 
-      const invalidApprovalMode = findInvalidApprovalMode(permissions, endpoints)
+      const invalidApprovalMode = findInvalidApprovalMode(permissions, operations)
       if (invalidApprovalMode) {
         return reply.status(400).send({
-          message: "approvalMode is not allowed for endpoint",
-          endpointId: invalidApprovalMode.endpointId,
-          endpointSlug: invalidApprovalMode.endpointSlug,
+          message: "approvalMode is not allowed for operation",
+          operationKey: invalidApprovalMode.operationKey,
           approvalMode: invalidApprovalMode.approvalMode,
           validApprovalModes: invalidApprovalMode.validApprovalModes
         })
       }
 
-      const opaqueToken = generateAgentToken()
+      const rawToken = generateAgentToken()
+      const tokenHash = hashAgentBearerToken(rawToken)
+      const tokenPrefix = getAgentBearerTokenPrefix(rawToken)
+      const credentialExpiresAt = toDateOrNull(body.expiresAt)
 
-      const created = await prisma.agentToken.create({
+      const created = await prisma.agentClient.create({
         data: {
           userId: request.authUser.userId,
-          token: opaqueToken,
           label,
-          platform: parseAgentPlatform(body.platform),
+          platform: parsedPlatform ?? "OTHER",
           ...(parsedMaxRequestsPerHour !== null ? { maxRequestsPerHour: parsedMaxRequestsPerHour } : {}),
-          expiresAt: toDateOrNull(body.expiresAt),
+          credentials: {
+            create: {
+              authMethod: AgentAuthMethod.BEARER_TOKEN,
+              bearerTokenHash: tokenHash,
+              bearerTokenPrefix: tokenPrefix,
+              expiresAt: credentialExpiresAt
+            }
+          },
           permissions: {
             create: permissions.map((permission) => ({
-              endpointId: permission.endpointId,
+              operationKey: permission.operationKey,
               approvalMode: permission.approvalMode,
               expiresAt: toDateOrNull(permission.expiresAt)
             }))
           }
         },
         include: {
+          credentials: {
+            where: {
+              authMethod: AgentAuthMethod.BEARER_TOKEN
+            },
+            orderBy: {
+              createdAt: "desc"
+            },
+            take: 1
+          },
           permissions: {
             include: {
-              endpoint: {
+              operation: {
                 include: {
                   api: true
                 }
@@ -169,28 +250,20 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
         }
       })
 
+      const activeBearerCredential = created.credentials[0] ?? null
+
       return {
         id: created.id,
-        token: created.token,
+        token: rawToken,
+        activeBearerTokenPrefix: activeBearerCredential?.bearerTokenPrefix ?? tokenPrefix,
         label: created.label,
         platform: created.platform,
         maxRequestsPerHour: created.maxRequestsPerHour,
-        expiresAt: created.expiresAt,
+        expiresAt: activeBearerCredential?.expiresAt ?? null,
         lastUsedAt: created.lastUsedAt,
         isRevoked: created.isRevoked,
         createdAt: created.createdAt,
-        permissions: created.permissions.map((permission) => ({
-          id: permission.id,
-          endpointId: permission.endpointId,
-          endpointSlug: permission.endpoint.slug,
-          endpointDescription: permission.endpoint.description,
-          apiName: permission.endpoint.api.name,
-          apiSlug: permission.endpoint.api.slug,
-          httpMethod: permission.endpoint.httpMethod,
-          method: permission.endpoint.httpMethod ?? "ACTION",
-          approvalMode: permission.approvalMode,
-          expiresAt: permission.expiresAt
-        })),
+        permissions: created.permissions.map(toPermissionSummary),
         setupMessageVersion,
         chatgptSetupMessage: buildChatGptSetupMessage({
           apiBaseUrl: config.apiBaseUrl,
@@ -210,14 +283,24 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
         return reply.status(401).send({ message: "Unauthorized" })
       }
 
-      const tokens = await prisma.agentToken.findMany({
+      const clients = await prisma.agentClient.findMany({
         where: {
           userId: request.authUser.userId
         },
         include: {
+          credentials: {
+            where: {
+              authMethod: AgentAuthMethod.BEARER_TOKEN,
+              isRevoked: false
+            },
+            orderBy: {
+              createdAt: "desc"
+            },
+            take: 1
+          },
           permissions: {
             include: {
-              endpoint: {
+              operation: {
                 include: {
                   api: true
                 }
@@ -226,7 +309,7 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
           },
           _count: {
             select: {
-              requests: true
+              operationRequests: true
             }
           }
         },
@@ -235,31 +318,25 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
         }
       })
 
-      return tokens.map((token) => ({
-        id: token.id,
-        label: token.label,
-        platform: token.platform,
-        maxRequestsPerHour: token.maxRequestsPerHour,
-        expiresAt: token.expiresAt,
-        lastUsedAt: token.lastUsedAt,
-        isRevoked: token.isRevoked,
-        createdAt: token.createdAt,
-        requestCount: token._count.requests,
-        permissions: token.permissions.map((permission) => ({
-          id: permission.id,
-          endpointSlug: permission.endpoint.slug,
-          apiSlug: permission.endpoint.api.slug,
-          httpMethod: permission.endpoint.httpMethod,
-          method: permission.endpoint.httpMethod ?? "ACTION",
-          approvalMode: permission.approvalMode,
-          expiresAt: permission.expiresAt
-        }))
+      return clients.map((client) => ({
+        id: client.id,
+        label: client.label,
+        platform: client.platform,
+        maxRequestsPerHour: client.maxRequestsPerHour,
+        activeBearerTokenPrefix: client.credentials[0]?.bearerTokenPrefix ?? null,
+        expiresAt: client.credentials[0]?.expiresAt ?? null,
+        lastUsedAt: client.lastUsedAt,
+        isRevoked: client.isRevoked,
+        revokedAt: client.revokedAt,
+        createdAt: client.createdAt,
+        requestCount: client._count.operationRequests,
+        permissions: client.permissions.map(toPermissionSummary)
       }))
     }
   )
 
   app.get(
-    "/:id",
+    "/:clientId",
     {
       preHandler: [app.authenticate]
     },
@@ -268,20 +345,30 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
         return reply.status(401).send({ message: "Unauthorized" })
       }
 
-      const { id } = request.params as { id: string }
-      const token = await prisma.agentToken.findUnique({
-        where: { id },
+      const { clientId } = request.params as { clientId: string }
+      const client = await prisma.agentClient.findUnique({
+        where: { id: clientId },
         include: {
+          credentials: {
+            where: {
+              authMethod: AgentAuthMethod.BEARER_TOKEN,
+              isRevoked: false
+            },
+            orderBy: {
+              createdAt: "desc"
+            },
+            take: 1
+          },
           permissions: {
             include: {
-              endpoint: {
+              operation: {
                 include: {
                   api: true
                 }
               }
             }
           },
-          requests: {
+          operationRequests: {
             orderBy: {
               createdAt: "desc"
             },
@@ -290,48 +377,40 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
         }
       })
 
-      if (!token || token.userId !== request.authUser.userId) {
-        return reply.status(404).send({ message: "Token not found" })
+      if (!client || client.userId !== request.authUser.userId) {
+        return reply.status(404).send({ message: "Agent client not found" })
       }
 
+      const activeBearerCredential = client.credentials[0] ?? null
+
       return {
-        id: token.id,
-        token: token.token,
-        label: token.label,
-        platform: token.platform,
-        maxRequestsPerHour: token.maxRequestsPerHour,
-        expiresAt: token.expiresAt,
-        lastUsedAt: token.lastUsedAt,
-        isRevoked: token.isRevoked,
-        createdAt: token.createdAt,
-        permissions: token.permissions.map((permission) => ({
-          id: permission.id,
-          endpointId: permission.endpointId,
-          endpointSlug: permission.endpoint.slug,
-          endpointDescription: permission.endpoint.description,
-          apiSlug: permission.endpoint.api.slug,
-          apiName: permission.endpoint.api.name,
-          httpMethod: permission.endpoint.httpMethod,
-          method: permission.endpoint.httpMethod ?? "ACTION",
-          approvalMode: permission.approvalMode,
-          expiresAt: permission.expiresAt
-        })),
-        recentRequests: token.requests.map((request) => ({
-          ...request,
-          method: request.httpMethod ?? "ACTION",
-          httpMethod: request.httpMethod
+        id: client.id,
+        label: client.label,
+        platform: client.platform,
+        activeBearerTokenPrefix: activeBearerCredential?.bearerTokenPrefix ?? null,
+        maxRequestsPerHour: client.maxRequestsPerHour,
+        expiresAt: activeBearerCredential?.expiresAt ?? null,
+        lastUsedAt: client.lastUsedAt,
+        isRevoked: client.isRevoked,
+        revokedAt: client.revokedAt,
+        createdAt: client.createdAt,
+        permissions: client.permissions.map(toPermissionSummary),
+        recentRequests: client.operationRequests.map((requestItem) => ({
+          ...requestItem,
+          method: requestItem.httpMethod ?? "ACTION",
+          httpMethod: requestItem.httpMethod
         })),
         setupMessageVersion,
         chatgptSetupMessage: buildChatGptSetupMessage({
           apiBaseUrl: config.apiBaseUrl,
-          tokenLabel: token.label
+          tokenLabel: client.label
         })
       }
     }
   )
 
-  app.delete(
-    "/:id",
+  app.post(
+    "/:clientId/revoke",
     {
       preHandler: [app.authenticate]
     },
@@ -340,16 +419,34 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
         return reply.status(401).send({ message: "Unauthorized" })
       }
 
-      const { id } = request.params as { id: string }
-      const token = await prisma.agentToken.findUnique({ where: { id } })
+      const { clientId } = request.params as { clientId: string }
+      const client = await prisma.agentClient.findUnique({ where: { id: clientId } })
 
-      if (!token || token.userId !== request.authUser.userId) {
-        return reply.status(404).send({ message: "Token not found" })
+      if (!client || client.userId !== request.authUser.userId) {
+        return reply.status(404).send({ message: "Agent client not found" })
       }
 
-      await prisma.agentToken.update({
-        where: { id },
-        data: { isRevoked: true }
+      const now = new Date()
+      await prisma.$transaction(async (tx) => {
+        await tx.agentClient.update({
+          where: { id: clientId },
+          data: {
+            isRevoked: true,
+            revokedAt: now
+          }
+        })
+
+        await tx.agentClientCredential.updateMany({
+          where: {
+            agentClientId: clientId,
+            isRevoked: false
+          },
+          data: {
+            isRevoked: true,
+            revokedAt: now,
+            revokeReason: "client_revoked"
+          }
+        })
       })
 
       return { ok: true }
@@ -357,7 +454,7 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
   )
 
   app.put(
-    "/:id",
+    "/:clientId",
     {
       preHandler: [app.authenticate]
     },
@@ -366,19 +463,19 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
         return reply.status(401).send({ message: "Unauthorized" })
       }
 
-      const { id } = request.params as { id: string }
+      const { clientId } = request.params as { clientId: string }
       const body = request.body as {
         label?: string | null
         platform?: string | null
         maxRequestsPerHour?: number | null
       }
 
-      const token = await prisma.agentToken.findUnique({
-        where: { id }
+      const client = await prisma.agentClient.findUnique({
+        where: { id: clientId }
       })
 
-      if (!token || token.userId !== request.authUser.userId) {
-        return reply.status(404).send({ message: "Token not found" })
+      if (!client || client.userId !== request.authUser.userId) {
+        return reply.status(404).send({ message: "Agent client not found" })
       }
 
       const updateData: {
@@ -396,7 +493,11 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
       }
 
       if (body.platform !== undefined) {
-        updateData.platform = parseAgentPlatform(body.platform)
+        const parsedPlatform = parseAgentPlatform(body.platform)
+        if (parsedPlatform === null) {
+          return reply.status(400).send({ message: "platform must be CLAUDE_CODE, OPENAI_CODEX, OPENCLAW, or OTHER" })
+        }
+        updateData.platform = parsedPlatform
       }
 
       if (body.maxRequestsPerHour !== undefined) {
@@ -411,26 +512,40 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
         return reply.status(400).send({ message: "No updates provided" })
       }
 
-      const updated = await prisma.agentToken.update({
-        where: { id },
-        data: updateData
+      const updated = await prisma.agentClient.update({
+        where: { id: clientId },
+        data: updateData,
+        include: {
+          credentials: {
+            where: {
+              authMethod: AgentAuthMethod.BEARER_TOKEN,
+              isRevoked: false
+            },
+            orderBy: {
+              createdAt: "desc"
+            },
+            take: 1
+          }
+        }
       })
 
       return {
         id: updated.id,
         label: updated.label,
         platform: updated.platform,
+        activeBearerTokenPrefix: updated.credentials[0]?.bearerTokenPrefix ?? null,
         maxRequestsPerHour: updated.maxRequestsPerHour,
-        expiresAt: updated.expiresAt,
+        expiresAt: updated.credentials[0]?.expiresAt ?? null,
         lastUsedAt: updated.lastUsedAt,
         isRevoked: updated.isRevoked,
+        revokedAt: updated.revokedAt,
         createdAt: updated.createdAt
       }
     }
   )
 
   app.put(
-    "/:id/permissions",
+    "/:clientId/permissions",
     {
       preHandler: [app.authenticate]
     },
@@ -439,50 +554,48 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
         return reply.status(401).send({ message: "Unauthorized" })
       }
 
-      const { id } = request.params as { id: string }
+      const { clientId } = request.params as { clientId: string }
       const body = request.body as {
         permissions?: {
-          endpointId: string
+          operationKey: string
           approvalMode: "AUTO" | "MANUAL" | "BLOCK"
           expiresAt?: string | null
         }[]
       }
 
-      const token = await prisma.agentToken.findUnique({
-        where: { id }
+      const client = await prisma.agentClient.findUnique({
+        where: { id: clientId }
       })
 
-      if (!token || token.userId !== request.authUser.userId) {
-        return reply.status(404).send({ message: "Token not found" })
+      if (!client || client.userId !== request.authUser.userId) {
+        return reply.status(404).send({ message: "Agent client not found" })
       }
 
       const permissions = body.permissions ?? []
-      const endpointIds = [...new Set(permissions.map((permission) => permission.endpointId))]
+      const operationKeys = [...new Set(permissions.map((permission) => permission.operationKey))]
 
-      if (endpointIds.length) {
-        const endpoints = await prisma.apiEndpoint.findMany({
+      if (operationKeys.length) {
+        const operations = await prisma.apiOperation.findMany({
           where: {
-            id: {
-              in: endpointIds
+            key: {
+              in: operationKeys
             }
           },
           select: {
-            id: true,
-            slug: true,
+            key: true,
             validApprovalModes: true
           }
         })
 
-        if (endpoints.length !== endpointIds.length) {
-          return reply.status(400).send({ message: "One or more endpointIds are invalid" })
+        if (operations.length !== operationKeys.length) {
+          return reply.status(400).send({ message: "One or more operationKeys are invalid" })
         }
 
-        const invalidApprovalMode = findInvalidApprovalMode(permissions, endpoints)
+        const invalidApprovalMode = findInvalidApprovalMode(permissions, operations)
         if (invalidApprovalMode) {
           return reply.status(400).send({
-            message: "approvalMode is not allowed for endpoint",
-            endpointId: invalidApprovalMode.endpointId,
-            endpointSlug: invalidApprovalMode.endpointSlug,
+            message: "approvalMode is not allowed for operation",
+            operationKey: invalidApprovalMode.operationKey,
             approvalMode: invalidApprovalMode.approvalMode,
             validApprovalModes: invalidApprovalMode.validApprovalModes
           })
@@ -492,15 +605,15 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
       await prisma.$transaction(async (tx) => {
         await tx.agentPermission.deleteMany({
           where: {
-            agentTokenId: id
+            agentClientId: clientId
           }
         })
 
         if (permissions.length) {
           await tx.agentPermission.createMany({
             data: permissions.map((permission) => ({
-              agentTokenId: id,
-              endpointId: permission.endpointId,
+              agentClientId: clientId,
+              operationKey: permission.operationKey,
               approvalMode: permission.approvalMode,
               expiresAt: toDateOrNull(permission.expiresAt)
             }))
@@ -508,12 +621,12 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
         }
       })
 
-      const updated = await prisma.agentToken.findUnique({
-        where: { id },
+      const updated = await prisma.agentClient.findUnique({
+        where: { id: clientId },
         include: {
           permissions: {
             include: {
-              endpoint: {
+              operation: {
                 include: {
                   api: true
                 }
@@ -525,17 +638,70 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
 
       return {
         id: updated?.id,
-        permissions:
-          updated?.permissions.map((permission) => ({
-            id: permission.id,
-            endpointId: permission.endpointId,
-            endpointSlug: permission.endpoint.slug,
-            apiSlug: permission.endpoint.api.slug,
-            httpMethod: permission.endpoint.httpMethod,
-            method: permission.endpoint.httpMethod ?? "ACTION",
-            approvalMode: permission.approvalMode,
-            expiresAt: permission.expiresAt
-          })) ?? []
+        permissions: updated?.permissions.map(toPermissionSummary) ?? []
+      }
+    }
+  )
+
+  app.post(
+    "/:clientId/regenerate",
+    {
+      preHandler: [app.authenticate]
+    },
+    async (request, reply) => {
+      if (!request.authUser) {
+        return reply.status(401).send({ message: "Unauthorized" })
+      }
+
+      const { clientId } = request.params as { clientId: string }
+      const client = await prisma.agentClient.findUnique({ where: { id: clientId } })
+
+      if (!client || client.userId !== request.authUser.userId) {
+        return reply.status(404).send({ message: "Agent client not found" })
+      }
+
+      if (client.isRevoked) {
+        return reply.status(409).send({ message: "Agent client is revoked" })
+      }
+
+      const rawToken = generateAgentToken()
+      const tokenHash = hashAgentBearerToken(rawToken)
+      const tokenPrefix = getAgentBearerTokenPrefix(rawToken)
+      const now = new Date()
+
+      const createdCredential = await prisma.$transaction(async (tx) => {
+        await tx.agentClientCredential.updateMany({
+          where: {
+            agentClientId: clientId,
+            authMethod: AgentAuthMethod.BEARER_TOKEN,
+            isRevoked: false
+          },
+          data: {
+            isRevoked: true,
+            revokedAt: now,
+            revokeReason: "rotated"
+          }
+        })
+
+        return tx.agentClientCredential.create({
+          data: {
+            agentClientId: clientId,
+            authMethod: AgentAuthMethod.BEARER_TOKEN,
+            bearerTokenHash: tokenHash,
+            bearerTokenPrefix: tokenPrefix
+          }
+        })
+      })
+
+      return {
+        id: client.id,
+        token: rawToken,
+        activeBearerTokenPrefix: createdCredential.bearerTokenPrefix,
+        setupMessageVersion,
+        chatgptSetupMessage: buildChatGptSetupMessage({
+          apiBaseUrl: config.apiBaseUrl,
+          tokenLabel: client.label
+        })
       }
     }
   )

@@ -5,7 +5,11 @@ import path from "node:path"
 import { z } from "zod"
 import { prisma } from "@snip/db"
 import { ENDPOINT_CONTRACTS_BY_KEY, type EndpointContract } from "@snip/api-contracts"
-import { createProxyRequest, getProxyRequestResult } from "./proxy.service.js"
+import { createOperationRequest, getOperationRequestResult } from "./proxy.service.js"
+import {
+  findAgentClientCredentialByBearerToken,
+  findAgentClientCredentialByBearerTokenWithPermissions
+} from "./agent-client-auth.service.js"
 
 const require = createRequire(import.meta.url)
 
@@ -16,40 +20,42 @@ const knownArgsEnvelopeKeys = new Set(["path", "query", "body"])
 type PermissionRecord = {
   approvalMode: string
   expiresAt: Date | null
-  endpoint: {
-    slug: string
+  operation: {
+    key: string
     httpMethod: string | null
-    pathPattern: string
+    pathPattern: string | null
     description: string | null
+    displayName: string | null
     validApprovalModes: string[]
     disabledAt: Date | null
+    executionLocation: "SERVER_PROVIDER" | "IOS_DEVICE" | null
     api: {
       slug: string
       name: string
       iconUrl: string | null
       disabledAt: Date | null
       baseUrl: string
+      defaultExecutionLocation: "SERVER_PROVIDER" | "IOS_DEVICE"
     }
   }
 }
 
-type TokenWithPermissions = {
+type AgentClientWithPermissions = {
   id: string
-  token: string
-  isRevoked: boolean
-  expiresAt: Date | null
+  credentialExpiresAt: Date | null
   permissions: PermissionRecord[]
 }
 
 export type OperationSummary = {
   operationKey: string
+  operationSlug: string
   providerSlug: string
   providerName: string
   providerIconUrl: string | null
   providerBaseUrl: string
-  endpointSlug: string
-  method: string
-  pathPattern: string
+  displayName: string | null
+  method: string | null
+  pathPattern: string | null
   submitPath: string
   description: string | null
   approvalMode: string
@@ -125,21 +131,22 @@ async function readSchemaById(schemaId: string): Promise<Record<string, unknown>
   return null
 }
 
-function operationKey(permission: PermissionRecord): string {
-  return `${permission.endpoint.api.slug}:${permission.endpoint.slug}`
+function operationSlugFromKey(operationKey: string): string {
+  const [, operationSlug] = operationKey.split(":")
+  return operationSlug ?? operationKey
 }
 
 function submitPathForOperationKey(key: string): string {
-  const [providerSlug, endpointSlug] = key.split(":")
-  if (!providerSlug || !endpointSlug) {
+  const [providerSlug, operationSlug] = key.split(":")
+  if (!providerSlug || !operationSlug) {
     throw new Error(`Invalid operation key: ${key}`)
   }
 
-  return `/v3/operation-requests/${providerSlug}/${endpointSlug}`
+  return `/v3/operation-requests/${providerSlug}/${operationSlug}`
 }
 
 function isPermissionActive(permission: PermissionRecord, now: Date): boolean {
-  if (permission.endpoint.disabledAt || permission.endpoint.api.disabledAt) {
+  if (permission.operation.disabledAt || permission.operation.api.disabledAt) {
     return false
   }
 
@@ -152,18 +159,19 @@ function isPermissionActive(permission: PermissionRecord, now: Date): boolean {
 
 function toOperationSummary(permission: PermissionRecord, contract: EndpointContract): OperationSummary {
   return {
-    operationKey: contract.key,
-    providerSlug: permission.endpoint.api.slug,
-    providerName: permission.endpoint.api.name,
-    providerIconUrl: permission.endpoint.api.iconUrl,
-    providerBaseUrl: permission.endpoint.api.baseUrl,
-    endpointSlug: permission.endpoint.slug,
-    method: permission.endpoint.httpMethod ?? "ACTION",
-    pathPattern: permission.endpoint.pathPattern,
-    submitPath: submitPathForOperationKey(contract.key),
-    description: permission.endpoint.description,
+    operationKey: permission.operation.key,
+    operationSlug: operationSlugFromKey(permission.operation.key),
+    providerSlug: permission.operation.api.slug,
+    providerName: permission.operation.api.name,
+    providerIconUrl: permission.operation.api.iconUrl,
+    providerBaseUrl: permission.operation.api.baseUrl,
+    displayName: permission.operation.displayName,
+    method: permission.operation.httpMethod,
+    pathPattern: permission.operation.pathPattern,
+    submitPath: submitPathForOperationKey(permission.operation.key),
+    description: permission.operation.description,
     approvalMode: permission.approvalMode,
-    validApprovalModes: permission.endpoint.validApprovalModes,
+    validApprovalModes: permission.operation.validApprovalModes,
     argsSchemaId: contract.operationArgsSchemaId,
     responseSchemaId: contract.responseSchemaId
   }
@@ -179,43 +187,35 @@ function computeSchemaSetHash(operations: OperationSummary[]): string {
   return digest.digest("hex")
 }
 
-async function fetchTokenWithPermissions(agentOpaqueToken: string): Promise<TokenWithPermissions | null> {
-  const token = await prisma.agentToken.findUnique({
-    where: { token: agentOpaqueToken },
-    select: {
-      id: true,
-      token: true,
-      isRevoked: true,
-      expiresAt: true,
-      permissions: {
-        include: {
-          endpoint: {
-            include: {
-              api: true
-            }
-          }
-        }
-      }
-    }
-  })
+async function fetchAgentClientWithPermissions(agentOpaqueToken: string): Promise<AgentClientWithPermissions | null> {
+  const credential = await findAgentClientCredentialByBearerTokenWithPermissions(agentOpaqueToken)
 
-  if (!token || token.isRevoked || (token.expiresAt && token.expiresAt <= new Date())) {
+  if (
+    !credential ||
+    credential.authMethod !== "BEARER_TOKEN" ||
+    credential.isRevoked ||
+    (credential.expiresAt && credential.expiresAt <= new Date()) ||
+    credential.agentClient.isRevoked ||
+    credential.agentClient.user.accessFrozenAt
+  ) {
     return null
   }
 
   const now = new Date()
-  const activePermissions = token.permissions.filter((permission) => isPermissionActive(permission as PermissionRecord, now))
+  const activePermissions = credential.agentClient.permissions.filter((permission) =>
+    isPermissionActive(permission as PermissionRecord, now)
+  )
   return {
-    ...token,
+    id: credential.agentClientId,
+    credentialExpiresAt: credential.expiresAt,
     permissions: activePermissions as PermissionRecord[]
   }
 }
 
-function buildCatalog(token: TokenWithPermissions): OperationsCatalog {
+function buildCatalog(agentClient: AgentClientWithPermissions): OperationsCatalog {
   const operations: OperationSummary[] = []
-  for (const permission of token.permissions) {
-    const key = operationKey(permission)
-    const contract = ENDPOINT_CONTRACTS_BY_KEY.get(key)
+  for (const permission of agentClient.permissions) {
+    const contract = ENDPOINT_CONTRACTS_BY_KEY.get(permission.operation.key)
     if (!contract) {
       continue
     }
@@ -346,12 +346,12 @@ function capabilityError(
 }
 
 export async function listOperationsForToken(agentOpaqueToken: string): Promise<OperationsCatalog | null> {
-  const token = await fetchTokenWithPermissions(agentOpaqueToken)
-  if (!token) {
+  const agentClient = await fetchAgentClientWithPermissions(agentOpaqueToken)
+  if (!agentClient) {
     return null
   }
 
-  return buildCatalog(token)
+  return buildCatalog(agentClient)
 }
 
 export async function getOperationDetailForToken(
@@ -367,20 +367,20 @@ export async function getOperationDetailForToken(
         argsSchema: Record<string, unknown> | null
         responseSchema: Record<string, unknown> | null
         transportHints: {
-          method: string
-          pathPattern: string
+          method: string | null
+          pathPattern: string | null
         }
       }
     }
   | StructuredError
 > {
-  const token = await fetchTokenWithPermissions(agentOpaqueToken)
-  if (!token) {
+  const agentClient = await fetchAgentClientWithPermissions(agentOpaqueToken)
+  if (!agentClient) {
     return {
       statusCode: 404,
       payload: {
         code: "auth_error",
-        message: "Agent token not found or expired",
+        message: "Agent credential not found or expired",
         errorClass: "auth_error",
         recoverable: false,
         nextAction: "stop"
@@ -388,10 +388,10 @@ export async function getOperationDetailForToken(
     }
   }
 
-  const catalog = buildCatalog(token)
+  const catalog = buildCatalog(agentClient)
   const operation = catalog.operations.find((item) => item.operationKey === key)
   if (!operation) {
-    return capabilityError("Operation is not available for this token", catalog.schemaSetHash)
+    return capabilityError("Operation is not available for this credential", catalog.schemaSetHash)
   }
 
   const contract = ENDPOINT_CONTRACTS_BY_KEY.get(operation.operationKey)
@@ -423,8 +423,8 @@ export async function getOperationDetailForToken(
       argsSchema,
       responseSchema,
       transportHints: {
-        method: contract.httpMethod,
-        pathPattern: contract.pathPattern
+        method: operation.method,
+        pathPattern: operation.pathPattern
       }
     }
   }
@@ -458,13 +458,13 @@ export async function submitOperationRequest(
     }
   }
 
-  const token = await fetchTokenWithPermissions(agentOpaqueToken)
-  if (!token) {
+  const agentClient = await fetchAgentClientWithPermissions(agentOpaqueToken)
+  if (!agentClient) {
     return {
       statusCode: 404,
       payload: {
         code: "auth_error",
-        message: "Agent token not found or expired",
+        message: "Agent credential not found or expired",
         errorClass: "auth_error",
         recoverable: false,
         nextAction: "stop"
@@ -473,10 +473,8 @@ export async function submitOperationRequest(
   }
 
   const envelope = parsedEnvelope.data
-  const catalog = buildCatalog(token)
+  const catalog = buildCatalog(agentClient)
   if (envelope.clientSchemaSetHash && envelope.clientSchemaSetHash !== catalog.schemaSetHash) {
-    // Signal stale client contracts deterministically so the agent can refresh
-    // operations and retry once instead of drifting into malformed retries.
     return {
       statusCode: 409,
       payload: {
@@ -492,7 +490,7 @@ export async function submitOperationRequest(
 
   const operation = catalog.operations.find((item) => item.operationKey === envelope.operationKey)
   if (!operation) {
-    return capabilityError("Operation is not available for this token", catalog.schemaSetHash)
+    return capabilityError("Operation is not available for this credential", catalog.schemaSetHash)
   }
 
   const contract = ENDPOINT_CONTRACTS_BY_KEY.get(operation.operationKey)
@@ -526,7 +524,6 @@ export async function submitOperationRequest(
   }
 
   const canonicalArgs = canonicalizeArgs(rawArgs as Record<string, unknown>)
-  // Validate semantic input only; transport mapping to path/query/body happens below.
   const parsedArgs = contract.operationArgsSchema.safeParse(canonicalArgs)
   if (!parsedArgs.success) {
     const details = toValidationDetails(parsedArgs.error)
@@ -546,13 +543,23 @@ export async function submitOperationRequest(
     }
   }
 
+  const isLocalIOSOperation = contract.executionLocation === "IOS_DEVICE"
   const transport = mapArgsToTransport(contract, parsedArgs.data as Record<string, unknown>)
-  const endpointPath = fillPathPattern(contract.pathPattern, transport.pathParams)
-  const created = await createProxyRequest(agentOpaqueToken, {
-    endpoint: endpointPath,
-    method: contract.httpMethod,
+  const requestUrl =
+    !isLocalIOSOperation && contract.pathPattern
+      ? fillPathPattern(contract.pathPattern, transport.pathParams)
+      : null
+
+  const created = await createOperationRequest(agentOpaqueToken, {
+    operationKey: envelope.operationKey,
+    method: isLocalIOSOperation ? null : contract.httpMethod,
+    requestUrl,
+    ...(isLocalIOSOperation
+      ? { requestBody: parsedArgs.data as Record<string, unknown> }
+      : Object.keys(transport.body).length > 0
+        ? { requestBody: transport.body }
+        : {}),
     ...(Object.keys(transport.query).length > 0 ? { query: transport.query } : {}),
-    ...(Object.keys(transport.body).length > 0 ? { body: transport.body } : {}),
     ...(envelope.threadId ? { threadId: envelope.threadId } : {}),
     ...(envelope.threadType ? { threadType: envelope.threadType } : {})
   })
@@ -581,31 +588,31 @@ export async function submitOperationRequest(
 }
 
 export async function pollOperationRequest(agentOpaqueToken: string, requestId: string) {
-  return getProxyRequestResult(agentOpaqueToken, requestId)
+  return getOperationRequestResult(agentOpaqueToken, requestId)
 }
 
 export async function getOperationRequestTracking(agentOpaqueToken: string, requestId: string) {
-  const token = await prisma.agentToken.findUnique({
-    where: { token: agentOpaqueToken },
-    select: {
-      id: true,
-      isRevoked: true,
-      expiresAt: true
-    }
-  })
+  const credential = await findAgentClientCredentialByBearerToken(agentOpaqueToken)
 
-  if (!token || token.isRevoked || (token.expiresAt && token.expiresAt <= new Date())) {
+  if (
+    !credential ||
+    credential.authMethod !== "BEARER_TOKEN" ||
+    credential.isRevoked ||
+    (credential.expiresAt && credential.expiresAt <= new Date()) ||
+    credential.agentClient.isRevoked ||
+    credential.agentClient.user.accessFrozenAt
+  ) {
     return {
       tracking: null,
       unauthorized: true
     }
   }
 
-  const request = await prisma.proxiedRequest.findUnique({
+  const request = await prisma.operationRequest.findUnique({
     where: { id: requestId },
     select: {
       id: true,
-      agentTokenId: true,
+      agentClientId: true,
       result: true,
       resultReason: true,
       createdAt: true,
@@ -614,6 +621,7 @@ export async function getOperationRequestTracking(agentOpaqueToken: string, requ
       pendingPollIntervalMs: true,
       requestUrl: true,
       httpMethod: true,
+      operationKey: true,
       threadId: true,
       threadType: true,
       autoExecutionTargetUserDeviceId: true,
@@ -630,7 +638,7 @@ export async function getOperationRequestTracking(agentOpaqueToken: string, requ
     }
   })
 
-  if (!request || request.agentTokenId !== token.id) {
+  if (!request || request.agentClientId !== credential.agentClientId) {
     return {
       tracking: null,
       unauthorized: false
@@ -657,6 +665,7 @@ export async function getOperationRequestTracking(agentOpaqueToken: string, requ
           : 0,
       method: request.httpMethod ?? "ACTION",
       requestUrl: request.requestUrl,
+      operationKey: request.operationKey,
       threadId: request.threadId,
       threadType: request.threadType,
       autoExecutionTargetUserDeviceId: request.autoExecutionTargetUserDeviceId,

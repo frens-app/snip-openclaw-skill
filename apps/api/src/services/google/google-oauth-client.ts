@@ -82,6 +82,16 @@ function requireGoogleApi(api: Api) {
   }
 }
 
+function getGoogleRedirectUri(): string {
+  const redirectUri = `${config.apiBaseUrl}/connections/callback`
+  const parsed = new URL(redirectUri)
+  const isLocalhost = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1"
+  if (parsed.protocol !== "https:" && !isLocalhost) {
+    throw new Error("Google OAuth redirect URI must be https:// (except localhost)")
+  }
+  return redirectUri
+}
+
 async function postOAuthForm(
   tokenUrl: string,
   payload: URLSearchParams,
@@ -113,8 +123,7 @@ export function buildGoogleAuthorizationUrl(
   requireGoogleApi(api)
   const oauth = getProviderConfig(api)
   const { clientId } = getGoogleClientConfig()
-
-  const redirectUri = `${config.apiBaseUrl}/connections/callback`
+  const redirectUri = getGoogleRedirectUri()
   const url = new URL(oauth.authUrl)
 
   url.searchParams.set("client_id", clientId)
@@ -137,7 +146,7 @@ export async function exchangeGoogleCodeForTokens(api: Api, code: string): Promi
   requireGoogleApi(api)
   const oauth = getProviderConfig(api)
   const { clientId, clientSecret } = getGoogleClientConfig()
-  const redirectUri = `${config.apiBaseUrl}/connections/callback`
+  const redirectUri = getGoogleRedirectUri()
 
   const payload = new URLSearchParams({
     code,

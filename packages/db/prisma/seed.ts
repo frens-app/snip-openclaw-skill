@@ -2,7 +2,7 @@ import { PrismaPg } from "@prisma/adapter-pg"
 import {
   PrismaClient,
   ApprovalMode,
-  ApiEndpointOperationType,
+  ApiOperationType,
   Prisma,
   ApiExecutionLocation,
   ApiAuthorityMode
@@ -26,12 +26,13 @@ type SeedApi = {
   defaultExecutionLocation: ApiExecutionLocation
   defaultAuthorityMode: ApiAuthorityMode
   oauthConfig?: Record<string, unknown>
-  endpoints: {
-    slug: string
-    httpMethod?: string
-    pathPattern: string
+  operations: {
+    key: string
+    operationType: ApiOperationType
     description: string
-    operationType: ApiEndpointOperationType
+    displayName?: string
+    httpMethod?: string
+    pathPattern?: string
     defaultApprovalMode: ApprovalMode
     validApprovalModes: ApprovalMode[]
     autoPollIntervalMs?: number
@@ -49,12 +50,13 @@ const registry: SeedApi[] = PROVIDER_REGISTRY.map((provider) => ({
   defaultExecutionLocation: provider.defaultExecutionLocation as ApiExecutionLocation,
   defaultAuthorityMode: provider.defaultAuthorityMode as ApiAuthorityMode,
   oauthConfig: provider.oauthConfig,
-  endpoints: provider.endpoints.map((endpoint) => ({
-    slug: endpoint.slug,
+  operations: provider.endpoints.map((endpoint) => ({
+    key: endpoint.key,
+    operationType: endpoint.operationType as ApiOperationType,
+    description: endpoint.description,
+    displayName: endpoint.displayName,
     httpMethod: endpoint.httpMethod,
     pathPattern: endpoint.pathPattern,
-    description: endpoint.description,
-    operationType: endpoint.operationType as ApiEndpointOperationType,
     defaultApprovalMode: endpoint.defaultApprovalMode as ApprovalMode,
     validApprovalModes: endpoint.validApprovalModes as ApprovalMode[],
     autoPollIntervalMs: endpoint.autoPollIntervalMs,
@@ -65,7 +67,7 @@ const registry: SeedApi[] = PROVIDER_REGISTRY.map((provider) => ({
 
 async function main() {
   for (const apiEntry of registry) {
-    const api = await prisma.api.upsert({
+    await prisma.api.upsert({
       where: { slug: apiEntry.slug },
       update: {
         name: apiEntry.name,
@@ -91,40 +93,38 @@ async function main() {
       }
     })
 
-    for (const endpoint of apiEntry.endpoints) {
-      await prisma.apiEndpoint.upsert({
-        where: {
-          apiId_slug: {
-            apiId: api.id,
-            slug: endpoint.slug
-          }
-        },
+    for (const operation of apiEntry.operations) {
+      await prisma.apiOperation.upsert({
+        where: { key: operation.key },
         update: {
-          httpMethod: endpoint.httpMethod,
-          pathPattern: endpoint.pathPattern,
-          operationType: endpoint.operationType,
-          description: endpoint.description,
-          defaultApprovalMode: endpoint.defaultApprovalMode,
-          validApprovalModes: endpoint.validApprovalModes,
-          autoPollIntervalMs: endpoint.autoPollIntervalMs ?? null,
-          executionLocation: endpoint.executionLocation,
-          authorityMode: endpoint.authorityMode,
+          apiSlug: apiEntry.slug,
+          operationType: operation.operationType,
+          description: operation.description,
+          displayName: operation.displayName ?? null,
+          httpMethod: operation.httpMethod ?? null,
+          pathPattern: operation.pathPattern ?? null,
+          defaultApprovalMode: operation.defaultApprovalMode,
+          validApprovalModes: operation.validApprovalModes,
+          autoPollIntervalMs: operation.autoPollIntervalMs ?? null,
+          executionLocation: operation.executionLocation,
+          authorityMode: operation.authorityMode,
           disabledAt: null,
           disabledReasonCode: null,
           disabledReason: null
         },
         create: {
-          apiId: api.id,
-          slug: endpoint.slug,
-          httpMethod: endpoint.httpMethod,
-          pathPattern: endpoint.pathPattern,
-          operationType: endpoint.operationType,
-          description: endpoint.description,
-          defaultApprovalMode: endpoint.defaultApprovalMode,
-          validApprovalModes: endpoint.validApprovalModes,
-          autoPollIntervalMs: endpoint.autoPollIntervalMs ?? null,
-          executionLocation: endpoint.executionLocation,
-          authorityMode: endpoint.authorityMode
+          key: operation.key,
+          apiSlug: apiEntry.slug,
+          operationType: operation.operationType,
+          description: operation.description,
+          displayName: operation.displayName ?? null,
+          httpMethod: operation.httpMethod ?? null,
+          pathPattern: operation.pathPattern ?? null,
+          defaultApprovalMode: operation.defaultApprovalMode,
+          validApprovalModes: operation.validApprovalModes,
+          autoPollIntervalMs: operation.autoPollIntervalMs ?? null,
+          executionLocation: operation.executionLocation,
+          authorityMode: operation.authorityMode
         }
       })
     }

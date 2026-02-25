@@ -33,7 +33,7 @@ const responseSchema = GoogleCalendarEventSchema
 export const eventsUpdateContract = defineEndpoint({
   apiSlug: "google-calendar",
   apiName: "Google Calendar",
-  endpointSlug: "events.update",
+  operationSlug: "events.update",
   httpMethod: "PUT",
   pathPattern: "/calendar/v3/calendars/{calendarId}/events/{eventId}",
   description: "Update a calendar event",

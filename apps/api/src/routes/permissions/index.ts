@@ -3,7 +3,7 @@ import { prisma } from "@snip/db"
 
 const permissionRoutes: FastifyPluginAsync = async (app) => {
   app.get(
-    "/endpoints",
+    "/operations",
     {
       preHandler: [app.authenticate]
     },
@@ -14,13 +14,13 @@ const permissionRoutes: FastifyPluginAsync = async (app) => {
 
       const apis = await prisma.api.findMany({
         include: {
-          endpoints: {
+          operations: {
             orderBy: [
               {
                 httpMethod: "asc"
               },
               {
-                slug: "asc"
+                key: "asc"
               }
             ]
           }
@@ -31,7 +31,6 @@ const permissionRoutes: FastifyPluginAsync = async (app) => {
       })
 
       return apis.map((api) => ({
-        id: api.id,
         slug: api.slug,
         name: api.name,
         baseUrl: api.baseUrl,
@@ -45,10 +44,12 @@ const permissionRoutes: FastifyPluginAsync = async (app) => {
                 (value): value is string => typeof value === "string"
               ) as string[])
             : [],
-        endpoints: api.endpoints.map((endpoint) => ({
-          ...endpoint,
-          method: endpoint.httpMethod ?? "ACTION",
-          dangerLevel: endpoint.operationType
+        operations: api.operations.map((operation) => ({
+          ...operation,
+          operationKey: operation.key,
+          operationSlug: operation.key.includes(":") ? operation.key.split(":")[1] ?? operation.key : operation.key,
+          method: operation.httpMethod ?? "ACTION",
+          dangerLevel: operation.operationType
         }))
       }))
     }

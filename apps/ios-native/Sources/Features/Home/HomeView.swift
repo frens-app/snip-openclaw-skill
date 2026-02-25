@@ -1,5 +1,6 @@
 import SwiftUI
 @preconcurrency import EventKit
+import UIKit
 
 struct HomeView: View {
   @EnvironmentObject private var sessionStore: SessionStore
@@ -13,9 +14,9 @@ struct HomeView: View {
   @State private var agentPermissions: [AgentPermissionCardModel] = []
   @State private var isLoadingAgentPermissions = false
   @State private var agentPermissionsError: String?
-  @State private var showTokenCreate = false
-  @State private var showAllTokens = false
-  @State private var selectedTokenId: SelectedTokenRoute?
+  @State private var showAgentClientCreate = false
+  @State private var showAllAgentClients = false
+  @State private var selectedAgentClientId: SelectedAgentClientRoute?
   @State private var selectedConnectionId: SelectedConnectionRoute?
   @State private var tools: [ConnectedToolCardModel] = []
   @State private var isLoadingTools = false
@@ -49,8 +50,8 @@ struct HomeView: View {
         NavigationLink(value: AppRoute.connections) {
           Label("Connections", systemImage: "link")
         }
-        NavigationLink(value: AppRoute.tokens) {
-          Label("Agent Tokens", systemImage: "key")
+        NavigationLink(value: AppRoute.agentClients) {
+          Label("Agent Clients", systemImage: "key")
         }
         NavigationLink(value: AppRoute.approvals) {
           Label("Approvals", systemImage: "checkmark.shield")
@@ -133,14 +134,14 @@ struct HomeView: View {
     .onChange(of: selectedApproval?.id) { _, _ in
       isRequestBodyExpanded = false
     }
-    .navigationDestination(isPresented: $showTokenCreate) {
-      TokenCreateView()
+    .navigationDestination(isPresented: $showAgentClientCreate) {
+      AgentClientCreateView()
     }
-    .navigationDestination(isPresented: $showAllTokens) {
-      TokensView()
+    .navigationDestination(isPresented: $showAllAgentClients) {
+      AgentClientsView()
     }
-    .navigationDestination(item: $selectedTokenId) { route in
-      TokenSettingsView(tokenId: route.id)
+    .navigationDestination(item: $selectedAgentClientId) { route in
+      AgentClientSettingsView(clientId: route.id)
     }
     .navigationDestination(item: $selectedConnectionId) { route in
       ConnectionSettingsView(connectionId: route.id)
@@ -410,7 +411,7 @@ struct HomeView: View {
 
       if agentPermissions.count > 3 {
         Button {
-          showAllTokens = true
+          showAllAgentClients = true
         } label: {
           Text("See all")
             .font(.subheadline.weight(.semibold))
@@ -425,7 +426,7 @@ struct HomeView: View {
   @ViewBuilder
   private var connectedToolsSection: some View {
     let collectionItems = tools.map {
-      $0.isConnected ? ConnectedToolsItem.connected($0) : ConnectedToolsItem.available($0)
+      $0.connectionState == .connectedHere ? ConnectedToolsItem.connected($0) : ConnectedToolsItem.available($0)
     }
     let cardWidth = max(140, (UIScreen.main.bounds.width - 56) * 0.5)
     let rowCount = Int(ceil(Double(max(collectionItems.count, 1)) / 2.0))
@@ -486,7 +487,7 @@ struct HomeView: View {
 
     do {
       let client = APIClient(tokenProvider: sessionStore)
-      let tokens: [AgentTokenDTO] = try await client.request("tokens")
+      let tokens: [AgentClientDTO] = try await client.request("agents")
 
       agentPermissions = tokens
         .filter { !$0.isRevoked }
@@ -512,30 +513,33 @@ struct HomeView: View {
 
     do {
       let client = APIClient(tokenProvider: sessionStore)
-      let apis: [ApiDTO] = try await client.request("permissions/endpoints")
+      let apis: [ApiDTO] = try await client.request("permissions/operations")
       let connections: [ConnectionDTO] = try await client.request("connections")
 
       let activeConnections = Dictionary(
         uniqueKeysWithValues: connections
           .filter { $0.isActive && $0.revokedAt == nil }
-          .map { ($0.apiId, $0) }
+          .map { ($0.apiSlug, $0) }
       )
 
       let connectableTools = apis
         .map { api in
           let connection = activeConnections[api.id]
+          let connectionState = connectionState(for: connection)
           return ConnectedToolCardModel(
             id: api.id,
             connectionId: connection?.id,
             apiSlug: api.slug,
             name: api.name,
             iconUrl: api.iconUrl,
-            connectedAt: connection?.createdAt
+            connectedAt: connection?.createdAt,
+            connectionState: connectionState,
+            connectAction: connectAction(for: api.slug, connectionState: connectionState)
           )
         }
         .sorted { lhs, rhs in
-          if lhs.isConnected != rhs.isConnected {
-            return lhs.isConnected && !rhs.isConnected
+          if lhs.connectionState.sortPriority != rhs.connectionState.sortPriority {
+            return lhs.connectionState.sortPriority < rhs.connectionState.sortPriority
           }
           return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
         }
@@ -581,7 +585,7 @@ struct HomeView: View {
           struct DeviceResultPayload: Encodable {
             let result: String
             let resultReason: String
-            let requestUrl: String
+            let requestUrl: String?
             let responseBodyJson: String?
           }
 
@@ -604,17 +608,21 @@ struct HomeView: View {
           AppLogger.approvals.error(
             "Approval \(approval.id, privacy: .public) local execution failed error=\((error as NSError).localizedDescription, privacy: .public)"
           )
+          let unsupportedOperationReason = "Operation key is not supported by this app version"
+          let isUnsupportedOperation = (error as? APIError)?.code == "ios_reminders_unsupported"
           struct DeviceResultPayload: Encodable {
             let result: String
             let resultReason: String
-            let requestUrl: String
+            let requestUrl: String?
             let responseBodyJson: String?
           }
 
           let failurePayload = DeviceResultPayload(
-            result: "UPSTREAM_ERROR",
-            resultReason: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription,
-            requestUrl: approval.requestUrl ?? approval.endpoint,
+            result: isUnsupportedOperation ? "UNSUPPORTED_OPERATION" : "UPSTREAM_ERROR",
+            resultReason: isUnsupportedOperation
+              ? unsupportedOperationReason
+              : (error as? LocalizedError)?.errorDescription ?? error.localizedDescription,
+            requestUrl: approval.requestUrl,
             responseBodyJson: nil
           )
 
@@ -624,7 +632,7 @@ struct HomeView: View {
             body: failurePayload
           )
           AppLogger.approvals.info(
-            "Approval \(approval.id, privacy: .public) failure device-result posted"
+            "Approval \(approval.id, privacy: .public) failure device-result posted result=\(failurePayload.result, privacy: .public)"
           )
         }
       } else {
@@ -651,9 +659,9 @@ struct HomeView: View {
   private func handleSelection(_ selection: AgentsAccessSelection) {
     switch selection {
     case .create:
-      showTokenCreate = true
+      showAgentClientCreate = true
     case .token(let id):
-      selectedTokenId = SelectedTokenRoute(id: id)
+      selectedAgentClientId = SelectedAgentClientRoute(id: id)
     }
   }
 
@@ -661,12 +669,19 @@ struct HomeView: View {
     switch selection {
     case .connect(let apiSlug):
       connectTool(apiSlug)
+    case .openSettings(let apiSlug):
+      openSettingsForTool(apiSlug)
     case .openConnection(let connectionId):
       selectedConnectionId = SelectedConnectionRoute(id: connectionId)
     }
   }
 
   private func connectTool(_ apiSlug: String) {
+    if let tool = tools.first(where: { $0.apiSlug == apiSlug }), tool.connectAction == .openSettings {
+      openSettingsForTool(apiSlug)
+      return
+    }
+
     guard !connectingToolSlugs.contains(apiSlug) else {
       return
     }
@@ -697,9 +712,57 @@ struct HomeView: View {
         }
         await loadConnectedTools()
       } catch {
+        if let apiError = error as? APIError, apiError.code == "reminders_permission_denied", apiSlug == "apple-reminders" {
+          await loadConnectedTools()
+          return
+        }
         toolsError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
       }
     }
+  }
+
+  private func connectionState(for connection: ConnectionDTO?) -> ToolConnectionState {
+    guard let connection, connection.isActive else {
+      return .notConnected
+    }
+
+    if connection.authorityMode == "DEVICE_PERMISSION" {
+      let isGrantedOnCurrentDevice = connection.devicePermission?.isGrantedOnCurrentDevice ?? false
+      if isGrantedOnCurrentDevice {
+        return .connectedHere
+      }
+
+      let hasGrantedOnOtherDevices = connection.devicePermission?.hasGrantedOnOtherDevices ?? false
+      return hasGrantedOnOtherDevices ? .connectedElsewhere : .notConnected
+    }
+
+    return .connectedHere
+  }
+
+  private func connectAction(for apiSlug: String, connectionState: ToolConnectionState) -> ToolConnectAction {
+    guard connectionState != .connectedHere else {
+      return .connect
+    }
+
+    guard apiSlug == "apple-reminders" else {
+      return .connect
+    }
+
+    let status = EKEventStore.authorizationStatus(for: .reminder)
+    if status == .denied || status == .restricted {
+      return .openSettings
+    }
+    return .connect
+  }
+
+  private func openSettingsForTool(_ apiSlug: String) {
+    guard apiSlug == "apple-reminders" else {
+      return
+    }
+    guard let url = URL(string: UIApplication.openSettingsURLString) else {
+      return
+    }
+    UIApplication.shared.open(url)
   }
 
   private var profileInitial: String {
@@ -781,7 +844,7 @@ private struct RequestPreview: View {
   }
 
   private var shouldUseGoogleCalendarPreview: Bool {
-    if approval.endpointContractKey == "google-calendar:events.insert" {
+    if approval.operationKey == "google-calendar:events.insert" {
       return true
     }
     guard approval.method.uppercased() == "POST", let requestUrl = approval.requestUrl else {
@@ -1107,13 +1170,58 @@ struct ConnectedToolCardModel: Identifiable, Hashable {
   let name: String
   let iconUrl: String?
   let connectedAt: Date?
+  let connectionState: ToolConnectionState
+  let connectAction: ToolConnectAction
 
   var isConnected: Bool {
-    connectedAt != nil
+    connectionState == .connectedHere
+  }
+
+  var statusText: String {
+    switch connectionState {
+    case .connectedHere:
+      if let connectedAt {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .short
+        let relative = formatter.localizedString(for: connectedAt, relativeTo: Date())
+        return "Connected \(relative)"
+      }
+      return "Connected"
+    case .connectedElsewhere:
+      return "Connected on another device"
+    case .notConnected:
+      return "Not connected"
+    }
+  }
+
+  var connectButtonTitle: String {
+    connectAction == .openSettings ? "Open Settings" : "Connect"
   }
 }
 
-private struct SelectedTokenRoute: Identifiable, Hashable {
+enum ToolConnectionState: Hashable {
+  case connectedHere
+  case connectedElsewhere
+  case notConnected
+
+  var sortPriority: Int {
+    switch self {
+    case .connectedHere:
+      return 0
+    case .connectedElsewhere:
+      return 1
+    case .notConnected:
+      return 2
+    }
+  }
+}
+
+enum ToolConnectAction: Hashable {
+  case connect
+  case openSettings
+}
+
+private struct SelectedAgentClientRoute: Identifiable, Hashable {
   let id: String
 }
 
@@ -1139,7 +1247,7 @@ private struct ProfileAvatar: View {
 @MainActor
 final class RemindersExecutionService {
   struct ExecutionResult {
-    let requestUrl: String
+    let requestUrl: String?
     let result: String
     let resultReason: String
     let responseBodyJson: String?
@@ -1158,127 +1266,118 @@ final class RemindersExecutionService {
   }()
   private let gregorianCalendar = Calendar(identifier: .gregorian)
 
+  private struct RemindersReminderIdOperationInput: Decodable {
+    let reminderId: String
+  }
+
+  private struct RemindersUpdateOperationInput: Decodable {
+    let reminderId: String
+    let title: String?
+    let notes: String?
+    let dueDate: String?
+    let isCompleted: Bool?
+    let priority: ContractReminderPriority?
+    let listId: String?
+  }
+
+  private struct RemindersCompleteOperationInput: Decodable {
+    let reminderId: String
+    let isCompleted: Bool?
+  }
+
+  private struct RemindersListOperationInput: Decodable {
+    let listId: String?
+    let includeCompleted: Bool?
+
+    init(listId: String? = nil, includeCompleted: Bool? = nil) {
+      self.listId = listId
+      self.includeCompleted = includeCompleted
+    }
+  }
+
   func execute(approval: ApprovalRequestDTO) async throws -> ExecutionResult {
+    guard let operationKey = approval.operationKey else {
+      throw APIError(
+        message: "Missing operation key for iOS reminders execution",
+        code: "ios_reminders_unsupported"
+      )
+    }
+
     AppLogger.approvals.info(
-      "Reminders execute start approvalId=\(approval.id, privacy: .public) method=\(approval.method, privacy: .public) requestUrl=\((approval.requestUrl ?? approval.endpoint), privacy: .public)"
+      "Reminders execute start approvalId=\(approval.id, privacy: .public) operationKey=\(operationKey, privacy: .public)"
     )
     return try await execute(
-      requestUrl: approval.requestUrl ?? approval.endpoint,
-      method: approval.method,
+      operationKey: operationKey,
       requestBodyValue: approval.requestBodyValue
     )
   }
 
-  func execute(requestUrl: String, method: String, requestBodyValue: JSONValue?) async throws -> ExecutionResult {
+  func execute(operationKey: String, requestBodyValue: JSONValue?) async throws -> ExecutionResult {
     let permissionService = RemindersPermissionService()
     try await permissionService.ensurePermissionGranted()
-    AppLogger.approvals.info("Reminders permission granted for requestUrl=\(requestUrl, privacy: .public)")
+    AppLogger.approvals.info("Reminders permission granted for operationKey=\(operationKey, privacy: .public)")
 
-    let parsedRequest = parseRequestUrl(requestUrl)
-    let normalizedMethod = method.uppercased()
     let payload = requestBodyValue?.anyValue as? [String: Any]
 
-    if normalizedMethod == "POST", parsedRequest.path == "/reminders" {
+    switch operationKey {
+    case "apple-reminders:reminders.create":
       AppLogger.approvals.info("Reminders execute branch=create")
       let body = try decodeRequiredBody(RemindersCreateRequest.self, payload: payload)
       let reminder = try createReminder(request: body)
-      return try buildSuccessResult(
-        requestUrl: requestUrl,
-        responseBody: reminder
-      )
-    }
-
-    if normalizedMethod == "PATCH", parsedRequest.path.hasPrefix("/reminders/"), !parsedRequest.path.hasSuffix("/complete") {
+      return try buildSuccessResult(operationKey: operationKey, responseBody: reminder)
+    case "apple-reminders:reminders.update":
       AppLogger.approvals.info("Reminders execute branch=update")
-      let reminderId = String(parsedRequest.path.dropFirst("/reminders/".count))
-      let body = try decodeRequiredBody(RemindersUpdateRequest.self, payload: payload)
-      let reminder = try await updateReminder(reminderId: reminderId, request: body)
-      return try buildSuccessResult(
-        requestUrl: requestUrl,
-        responseBody: reminder
+      let input = try decodeRequiredBody(RemindersUpdateOperationInput.self, payload: payload)
+      let body = RemindersUpdateRequest(
+        title: input.title,
+        notes: input.notes,
+        dueDate: input.dueDate,
+        isCompleted: input.isCompleted,
+        priority: input.priority,
+        listId: input.listId
       )
-    }
-
-    if normalizedMethod == "POST", parsedRequest.path.hasPrefix("/reminders/"), parsedRequest.path.hasSuffix("/complete") {
+      let reminder = try await updateReminder(reminderId: input.reminderId, request: body)
+      return try buildSuccessResult(operationKey: operationKey, responseBody: reminder)
+    case "apple-reminders:reminders.complete":
       AppLogger.approvals.info("Reminders execute branch=complete")
-      let reminderId = String(
-        parsedRequest.path
-          .dropFirst("/reminders/".count)
-          .dropLast("/complete".count)
-      )
-      let body = try decodeBodyOrDefault(RemindersCompleteRequest.self, payload: payload, defaultValue: .init())
-      let reminder = try await completeReminder(reminderId: reminderId, request: body)
-      return try buildSuccessResult(
-        requestUrl: requestUrl,
-        responseBody: reminder
-      )
-    }
-
-    if normalizedMethod == "DELETE", parsedRequest.path.hasPrefix("/reminders/"), parsedRequest.path != "/reminders" {
+      let input = try decodeRequiredBody(RemindersCompleteOperationInput.self, payload: payload)
+      let body = RemindersCompleteRequest(isCompleted: input.isCompleted ?? true)
+      let reminder = try await completeReminder(reminderId: input.reminderId, request: body)
+      return try buildSuccessResult(operationKey: operationKey, responseBody: reminder)
+    case "apple-reminders:reminders.delete":
       AppLogger.approvals.info("Reminders execute branch=delete")
-      let reminderId = String(parsedRequest.path.dropFirst("/reminders/".count))
-      let response = try await deleteReminder(reminderId: reminderId)
-      return try buildSuccessResult(
-        requestUrl: requestUrl,
-        responseBody: response
-      )
-    }
-
-    if normalizedMethod == "GET", parsedRequest.path == "/reminders/lists" {
+      let input = try decodeRequiredBody(RemindersReminderIdOperationInput.self, payload: payload)
+      let response = try await deleteReminder(reminderId: input.reminderId)
+      return try buildSuccessResult(operationKey: operationKey, responseBody: response)
+    case "apple-reminders:lists.list":
       AppLogger.approvals.info("Reminders execute branch=list-lists")
       let lists = fetchReminderLists()
-      return try buildSuccessResult(
-        requestUrl: requestUrl,
-        responseBody: ReminderListsListResponse(data: lists)
-      )
-    }
-
-    if normalizedMethod == "GET", parsedRequest.path.hasPrefix("/reminders/"), parsedRequest.path != "/reminders" {
+      return try buildSuccessResult(operationKey: operationKey, responseBody: ReminderListsListResponse(data: lists))
+    case "apple-reminders:reminders.get":
       AppLogger.approvals.info("Reminders execute branch=get-by-id")
-      let reminderId = String(parsedRequest.path.dropFirst("/reminders/".count))
-      let reminder = try await fetchReminder(reminderId: reminderId)
-      return try buildSuccessResult(
-        requestUrl: requestUrl,
-        responseBody: reminderRecord(reminder)
-      )
-    }
-
-    if normalizedMethod == "GET", parsedRequest.path == "/reminders" {
+      let input = try decodeRequiredBody(RemindersReminderIdOperationInput.self, payload: payload)
+      let reminder = try await fetchReminder(reminderId: input.reminderId)
+      return try buildSuccessResult(operationKey: operationKey, responseBody: reminderRecord(reminder))
+    case "apple-reminders:reminders.list":
       AppLogger.approvals.info("Reminders execute branch=list-all")
+      let input = try decodeBodyOrDefault(
+        RemindersListOperationInput.self,
+        payload: payload,
+        defaultValue: .init()
+      )
       let reminders = try await fetchAllReminders(
-        listId: parsedRequest.query["listId"],
-        includeCompleted: parsedRequest.query["includeCompleted"]?.lowercased() != "false"
+        listId: input.listId,
+        includeCompleted: input.includeCompleted ?? true
       )
       let result = reminders.map(reminderRecord)
       AppLogger.approvals.info("Reminders list-all count=\(result.count, privacy: .public)")
-      return try buildSuccessResult(
-        requestUrl: requestUrl,
-        responseBody: RemindersListResponse(data: result)
+      return try buildSuccessResult(operationKey: operationKey, responseBody: RemindersListResponse(data: result))
+    default:
+      throw APIError(
+        message: "Unsupported iOS Reminders operation key: \(operationKey)",
+        code: "ios_reminders_unsupported"
       )
     }
-
-    throw APIError(
-      message: "Unsupported iOS Reminders request: \(normalizedMethod) \(parsedRequest.path)",
-      code: "ios_reminders_unsupported"
-    )
-  }
-
-  private struct ParsedRequestUrl {
-    let path: String
-    let query: [String: String]
-  }
-
-  private func parseRequestUrl(_ requestUrl: String) -> ParsedRequestUrl {
-    if let components = URLComponents(string: requestUrl) {
-      let path = components.path.isEmpty ? requestUrl : components.path
-      let queryItems = components.queryItems ?? []
-      let query = queryItems.reduce(into: [String: String]()) { partialResult, item in
-        partialResult[item.name] = item.value ?? ""
-      }
-      return ParsedRequestUrl(path: path, query: query)
-    }
-
-    return ParsedRequestUrl(path: requestUrl, query: [:])
   }
 
   private func decodeRequiredBody<T: Decodable>(_ type: T.Type, payload: [String: Any]?) throws -> T {
@@ -1532,15 +1631,15 @@ final class RemindersExecutionService {
   }
 
   private func buildSuccessResult<T: Encodable>(
-    requestUrl: String,
+    operationKey: String,
     responseBody: T
   ) throws -> ExecutionResult {
-    AppLogger.approvals.info("Reminders buildSuccessResult requestUrl=\(requestUrl, privacy: .public)")
+    AppLogger.approvals.info("Reminders buildSuccessResult operationKey=\(operationKey, privacy: .public)")
     let encoder = JSONEncoder()
     let data = try encoder.encode(responseBody)
     let json = String(data: data, encoding: .utf8)
     return ExecutionResult(
-      requestUrl: requestUrl,
+      requestUrl: nil,
       result: "SUCCESS",
       resultReason: "Request completed on iOS device",
       responseBodyJson: json

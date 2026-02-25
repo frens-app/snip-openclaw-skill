@@ -19,7 +19,7 @@ const responseSchema = ReminderSchema
 export const remindersCompleteContract = defineEndpoint({
   apiSlug: "apple-reminders",
   apiName: "Apple Reminders",
-  endpointSlug: "reminders.complete",
+  operationSlug: "reminders.complete",
   httpMethod: "POST",
   pathPattern: "/reminders/{reminderId}/complete",
   description: "Mark a reminder complete or incomplete",

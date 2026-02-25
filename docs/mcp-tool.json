@@ -18,7 +18,7 @@
     },
     "operationSubmitTemplate": {
       "method": "POST",
-      "pathTemplate": "/v3/operation-requests/{providerSlug}/{endpointSlug}",
+      "pathTemplate": "/v3/operation-requests/{providerSlug}/{operationSlug}",
       "description": "Submit semantic operation input to the selected operation submitPath"
     },
     "operationResult": {

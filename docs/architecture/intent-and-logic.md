@@ -10,15 +10,15 @@ Snip exists to provide a permission gateway that lets users delegate API capabil
 
 Snip is designed to make agent delegation safe enough for daily use by combining:
 
-- Endpoint-level authorization
+- Operation-level authorization
 - Time-bounded opaque tokens
 - Configurable approval modes
-- Centralized proxied request logging
+- Centralized operation request logging
 
 Current behavior:
 
 - Agents call Snip using a bearer token and discover allowed operations via `GET /v3/operations`.
-- Agents submit semantic execution via operation-specific submit paths (`POST /v3/operation-requests/{providerSlug}/{endpointSlug}`) with typed `input`.
+- Agents submit semantic execution via operation-specific submit paths (`POST /v3/operation-requests/{providerSlug}/{operationSlug}`) with typed `input`.
 - Snip validates token, permission, approval mode, and expiry, then executes asynchronously.
 - Agents poll `GET /v3/operation-requests/{requestId}` for status/result codes (for example `SUCCESS`, `NO_PERMISSION`, `TIMEOUT`).
 
@@ -50,38 +50,44 @@ Threats partially addressed or out of scope:
 
 `User`
 
-- Human account that owns connected APIs, agent tokens, and approvals.
+- Human account that owns connected APIs, agent clients, and approvals.
 
 `UserApiConnection`
 
 - Stores a user's provider connection metadata and encrypted OAuth token material.
 - Includes state fields such as active/revoked timestamps and optional user context.
 
-`AgentToken`
+`AgentClient`
 
-- Opaque token presented by an agent to call Snip.
-- Token secret is immutable once issued; token can be revoked.
+- Stable agent identity used for permissions, rate limits, and audit relationships.
+- Can be revoked to hard-stop all credentials for that client.
+
+`AgentClientCredential`
+
+- Authentication credential presented by an agent (bearer token today, OAuth2 later).
+- Bearer token secret is shown once and stored only as a hash.
+- Credentials can be rotated/revoked while preserving client identity and audit continuity.
 
 `AgentPermission`
 
-- Grants an `AgentToken` access to a specific endpoint and approval mode.
+- Grants an `AgentClient` access to a specific operation and approval mode.
 - Can include per-permission expiry.
 
-`ProxiedRequest`
+`OperationRequest`
 
-- Audit record for each proxied request attempt and outcome.
+- Audit record for each operation request attempt and outcome.
 - Captures method/url, result code, timing, and request/response payload summaries.
 
 `ApprovalRequest`
 
-- Represents a user approval decision for a proxied request requiring `MANUAL`.
+- Represents a user approval decision for an operation request requiring `MANUAL`.
 - Tracks pending/approved/denied/expired lifecycle state.
 
 ## Request Lifecycle
 
-For each operation submit call (`POST /v3/operation-requests/{providerSlug}/{endpointSlug}`), Snip follows this logic:
+For each operation submit call (`POST /v3/operation-requests/{providerSlug}/{operationSlug}`), Snip follows this logic:
 
-1. Validate bearer token and token state (exists, not revoked, not expired).
+1. Validate bearer credential and client state (credential exists/not revoked/not expired; client not revoked).
 2. Resolve operation contract by `operationKey` and map semantic input to provider transport shape.
 3. Load matching `AgentPermission` and enforce permission/expiry checks.
 4. Apply approval mode:
@@ -90,7 +96,7 @@ For each operation submit call (`POST /v3/operation-requests/{providerSlug}/{end
    - `AUTO`: continue without manual approval.
 5. Resolve user API connection and decrypt upstream credentials.
 6. Forward request to upstream provider.
-7. Store `ProxiedRequest` audit record and return submit metadata (`requestId`, status, polling hints).
+7. Store `OperationRequest` audit record and return submit metadata (`requestId`, status, polling hints).
 
 ## Approval Logic
 
@@ -99,25 +105,26 @@ Current behavior:
 - `MANUAL` creates an approval request and sends push notifications to registered user devices.
 - Request status stays `PENDING` and clients poll for up to 90 seconds.
 - Approval states include `PENDING`, `APPROVED`, `DENIED`, and `EXPIRED`.
-- If approval is not received in time, proxied request status becomes `TIMEOUT`.
+- If approval is not received in time, operation request status becomes `TIMEOUT`.
 
 Planned behavior:
 
 - Expand approval UX and policy granularity without changing the core approval mode model.
 
-## Token Lifecycle and Safety
+## Credential Lifecycle and Safety
 
 Current behavior:
 
-- `AgentToken` secret is immutable after issuance.
-- Permissions on a token are editable (add/remove endpoints, change approval mode, update permission expiry).
-- Token revocation is a hard stop; revoked tokens can no longer proxy requests.
+- Bearer credential secret is immutable after issuance and stored as hash-only.
+- Permissions on an agent client are editable (add/remove operations, change approval mode, update permission expiry).
+- Credential regeneration revokes the old credential row and creates a new credential row on the same agent client.
+- Agent client revocation is a hard stop; revoked clients can no longer proxy requests.
 - Connection revocation is tracked separately at connection level.
 
 Why this model:
 
-- Immutable secret keeps token handling simple and auditable.
-- Editable permissions allow least-privilege refinement without forcing token rotation for every policy change.
+- Immutable hashed credentials keep bearer handling simple and auditable.
+- Stable agent identity keeps permission grants and request history consistent through credential rotation.
 
 ## OAuth Connection Model
 
@@ -136,7 +143,7 @@ Planned behavior:
 
 What is logged today:
 
-- Proxied request metadata (method, endpoint/URL, result, timing)
+- Operation request metadata (method, endpoint/URL, result, timing)
 - Approval request lifecycle and decisions
 - Token and permission relationships needed for traceability
 

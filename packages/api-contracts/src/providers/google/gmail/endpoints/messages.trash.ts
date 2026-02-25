@@ -14,7 +14,7 @@ const responseSchema = GmailMessageSchema
 export const messagesTrashContract = defineEndpoint({
   apiSlug: "google-gmail",
   apiName: "Google Gmail",
-  endpointSlug: "messages.trash",
+  operationSlug: "messages.trash",
   httpMethod: "POST",
   pathPattern: "/gmail/v1/users/{userId}/messages/{messageId}/trash",
   description: "Move an email message to trash",

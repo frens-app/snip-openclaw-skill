@@ -23,7 +23,7 @@ const responseSchema = GmailMessageSchema
 export const messagesSendContract = defineEndpoint({
   apiSlug: "google-gmail",
   apiName: "Google Gmail",
-  endpointSlug: "messages.send",
+  operationSlug: "messages.send",
   httpMethod: "POST",
   pathPattern: "/gmail/v1/users/{userId}/messages/send",
   description: "Send an email message via Gmail",

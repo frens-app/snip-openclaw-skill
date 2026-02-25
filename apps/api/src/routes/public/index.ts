@@ -36,8 +36,8 @@ async function readOpenApiV3Document(): Promise<Record<string, unknown> | null> 
   return null
 }
 
-function submitPathForEndpoint(apiSlug: string, endpointSlug: string): string {
-  return `/v3/operation-requests/${apiSlug}/${endpointSlug}`
+function submitPathForOperation(apiSlug: string, operationSlug: string): string {
+  return `/v3/operation-requests/${apiSlug}/${operationSlug}`
 }
 
 const publicRoutes: FastifyPluginAsync = async (app) => {
@@ -93,7 +93,7 @@ const publicRoutes: FastifyPluginAsync = async (app) => {
         },
         operationSubmitTemplate: {
           method: "POST",
-          pathTemplate: "/v3/operation-requests/{providerSlug}/{endpointSlug}",
+          pathTemplate: "/v3/operation-requests/{providerSlug}/{operationSlug}",
           requestBodyShape: {
             required: ["input"],
             optional: ["threadId", "threadType", "clientSchemaSetHash"]
@@ -119,6 +119,7 @@ const publicRoutes: FastifyPluginAsync = async (app) => {
             "If the user does not respond in time, result is TIMEOUT.",
             "Do not narrate completion when completionState is NOT_COMPLETED (or status is PENDING_USER_APPROVAL/PENDING_EXECUTION).",
             "When status is PENDING_USER_APPROVAL, the user must manually approve the request in Snip before execution can continue.",
+            "When status is UNSUPPORTED_OPERATION, do not retry automatically; the client app must be updated to support that operation key.",
             "Only narrate success when completionState is SUCCEEDED and status is SUCCESS.",
             "If completionState is FAILED, explain result.resultReason and ask for next action."
           ],
@@ -144,24 +145,25 @@ const publicRoutes: FastifyPluginAsync = async (app) => {
         defaultAutoPollIntervalMs: api.defaultAutoPollIntervalMs,
         defaultExecutionLocation: api.defaultExecutionLocation,
         defaultAuthorityMode: api.defaultAuthorityMode,
-        endpoints: api.endpoints.map((endpoint) => ({
-          operationKey: endpoint.key,
-          endpointSlug: endpoint.slug,
-          httpMethod: endpoint.httpMethod,
-          pathPattern: endpoint.pathPattern,
-          operationType: endpoint.operationType,
-          defaultApprovalMode: endpoint.defaultApprovalMode,
-          validApprovalModes: endpoint.validApprovalModes,
-          autoPollIntervalMs: endpoint.autoPollIntervalMs ?? null,
-          executionLocation: endpoint.executionLocation,
-          authorityMode: endpoint.authorityMode,
-          description: endpoint.description,
-          requestBodySchemaId: endpoint.requestBodySchemaId,
-          querySchemaId: endpoint.querySchemaId,
-          pathParamsSchemaId: endpoint.pathParamsSchemaId,
-          operationArgsSchemaId: endpoint.operationArgsSchemaId,
-          responseSchemaId: endpoint.responseSchemaId,
-          submitPath: submitPathForEndpoint(api.slug, endpoint.slug),
+        operations: api.endpoints.map((operation) => ({
+          operationKey: operation.key,
+          operationSlug: operation.slug,
+          displayName: operation.displayName ?? null,
+          httpMethod: operation.httpMethod,
+          pathPattern: operation.pathPattern,
+          operationType: operation.operationType,
+          defaultApprovalMode: operation.defaultApprovalMode,
+          validApprovalModes: operation.validApprovalModes,
+          autoPollIntervalMs: operation.autoPollIntervalMs ?? null,
+          executionLocation: operation.executionLocation,
+          authorityMode: operation.authorityMode,
+          description: operation.description,
+          requestBodySchemaId: operation.requestBodySchemaId,
+          querySchemaId: operation.querySchemaId,
+          pathParamsSchemaId: operation.pathParamsSchemaId,
+          operationArgsSchemaId: operation.operationArgsSchemaId,
+          responseSchemaId: operation.responseSchemaId,
+          submitPath: submitPathForOperation(api.slug, operation.slug),
         })),
       })),
       examples: [

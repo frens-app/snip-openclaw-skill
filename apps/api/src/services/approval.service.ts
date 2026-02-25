@@ -5,10 +5,10 @@ const DEFAULT_TIMEOUT_MS = 90_000
 const POLL_INTERVAL_MS = 500
 
 export interface CreateApprovalInput {
-  proxiedRequestId: string
+  operationRequestId: string
   userId: string
   agentLabel: string
-  endpointSlug: string
+  operationKey: string
   actionSummary: string
   serviceName: string
   timeoutMs?: number
@@ -20,7 +20,7 @@ export async function createApprovalRequest(input: CreateApprovalInput) {
 
   const approvalRequest = await prisma.approvalRequest.create({
     data: {
-      proxiedRequestId: input.proxiedRequestId,
+      operationRequestId: input.operationRequestId,
       userId: input.userId,
       actionSummary: input.actionSummary,
       expiresAt,
@@ -30,10 +30,10 @@ export async function createApprovalRequest(input: CreateApprovalInput) {
 
   await sendManualProxyApprovalNotification({
     userId: input.userId,
-    requestId: input.proxiedRequestId,
+    requestId: input.operationRequestId,
     approvalRequestId: approvalRequest.id,
     agentLabel: input.agentLabel,
-    action: input.endpointSlug,
+    action: input.operationKey,
     actionSummary: input.actionSummary,
     serviceName: input.serviceName
   })

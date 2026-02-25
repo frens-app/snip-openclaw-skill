@@ -1,21 +1,20 @@
 export interface ApiRegistryEntry {
-  id: string
   slug: string
   name: string
   baseUrl: string
   iconUrl?: string | null
 }
 
-export interface ApiEndpointDefinition {
-  id: string
-  apiId: string
+export interface ApiOperationDefinition {
+  key: string
   apiSlug: string
-  slug: string
+  operationSlug: string
+  displayName?: string | null
   httpMethod?: HttpMethod | null
   method?: HttpMethod | null
-  pathPattern: string
-  operationType: ApiEndpointOperationType
-  dangerLevel?: ApiEndpointOperationType
+  pathPattern?: string | null
+  operationType: ApiOperationType
+  dangerLevel?: ApiOperationType
   defaultApprovalMode: ApprovalMode
   validApprovalModes: ApprovalMode[]
   description?: string | null
@@ -23,5 +22,5 @@ export interface ApiEndpointDefinition {
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
 
-export type ApiEndpointOperationType = "READ" | "WRITE" | "UPDATE" | "DELETE"
+export type ApiOperationType = "READ" | "WRITE" | "UPDATE" | "DELETE"
 export type ApprovalMode = "AUTO" | "MANUAL" | "BLOCK"

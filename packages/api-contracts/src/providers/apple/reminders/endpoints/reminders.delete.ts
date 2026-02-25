@@ -17,7 +17,7 @@ const responseSchema = z
 export const remindersDeleteContract = defineEndpoint({
   apiSlug: "apple-reminders",
   apiName: "Apple Reminders",
-  endpointSlug: "reminders.delete",
+  operationSlug: "reminders.delete",
   httpMethod: "DELETE",
   pathPattern: "/reminders/{reminderId}",
   description: "Delete a reminder",

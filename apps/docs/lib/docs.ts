@@ -53,9 +53,9 @@ export type LlmDocsV3 = {
     iconUrl?: string | null
     defaultExecutionLocation: string
     defaultAuthorityMode: string
-    endpoints: {
+    operations: {
       operationKey: string
-      endpointSlug: string
+      operationSlug: string
       httpMethod: string
       pathPattern: string
       operationType: string

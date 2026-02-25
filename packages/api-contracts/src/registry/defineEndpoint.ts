@@ -76,7 +76,7 @@ function mergeOperationArgs(definition: {
 export function defineEndpoint(definition: EndpointContractDefinition): EndpointContract {
   const identity = {
     apiSlug: definition.apiSlug,
-    endpointSlug: definition.endpointSlug
+    operationSlug: definition.operationSlug
   }
 
   const requestBodySchema = definition.requestBodySchema ?? null

@@ -30,7 +30,8 @@ export async function revokeConnection({ connectionId, userId }: RevokeConnectio
   const connection = await prisma.userApiConnection.findUnique({
     where: { id: connectionId },
     include: {
-      api: true
+      api: true,
+      credential: true
     }
   })
 
@@ -43,16 +44,32 @@ export async function revokeConnection({ connectionId, userId }: RevokeConnectio
   }
 
   if (connection.api.slug.startsWith("google")) {
+    if (!connection.credential) {
+      throw new RevokeConnectionError(
+        "Connection credentials are missing. Reconnect the API and try again.",
+        "UPSTREAM_REVOKE_FAILED"
+      )
+    }
+
     const tokenToRevoke =
-      connection.encryptedRefreshToken && connection.refreshTokenIv
+      connection.credential.encryptedRefreshToken && connection.credential.refreshTokenIv
         ? encryptionService.decrypt(
-            Buffer.from(connection.encryptedRefreshToken),
-            Buffer.from(connection.refreshTokenIv)
+            Buffer.from(connection.credential.encryptedRefreshToken),
+            Buffer.from(connection.credential.refreshTokenIv)
           )
-        : encryptionService.decrypt(
-            Buffer.from(connection.encryptedAccessToken),
-            Buffer.from(connection.accessTokenIv)
-          )
+        : connection.credential.encryptedAccessToken && connection.credential.accessTokenIv
+          ? encryptionService.decrypt(
+              Buffer.from(connection.credential.encryptedAccessToken),
+              Buffer.from(connection.credential.accessTokenIv)
+            )
+          : null
+
+    if (!tokenToRevoke) {
+      throw new RevokeConnectionError(
+        "Connection credentials are missing. Reconnect the API and try again.",
+        "UPSTREAM_REVOKE_FAILED"
+      )
+    }
 
     try {
       await revokeGoogleToken(tokenToRevoke)
@@ -83,8 +100,7 @@ export async function revokeConnection({ connectionId, userId }: RevokeConnectio
       disabledReasonCode: "USER_REQUEST",
       disabledReason: "Disconnected by user",
       status: "REVOKED",
-      revokedAt: now,
-      lastRefreshError: null
+      revokedAt: now
     }
   })
 

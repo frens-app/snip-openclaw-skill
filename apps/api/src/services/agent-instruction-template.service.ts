@@ -37,6 +37,7 @@ export function buildChatGptSetupMessage(input: BuildChatGptSetupMessageInput): 
     "- Treat completionState=NOT_COMPLETED (or status in {PENDING_USER_APPROVAL,PENDING_EXECUTION}) as not finished. Never claim the action succeeded in this state.",
     "- If status=PENDING_USER_APPROVAL, tell the user this action is waiting on their manual approval in Snip and ask them to approve it before continuing.",
     "- If status=PENDING_EXECUTION, continue polling and do not ask for manual approval unless status changes back to PENDING_USER_APPROVAL.",
+    "- If status=UNSUPPORTED_OPERATION, do not retry automatically; explain that the client app must be updated to support this operation key.",
     "- Only confirm success when completionState=SUCCEEDED and status=SUCCESS.",
     "- If completionState=FAILED, explain failure using result.resultReason and do not claim completion.",
     "",

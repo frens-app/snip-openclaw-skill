@@ -348,20 +348,14 @@ private final class DeviceExecutionCoordinator {
     }
 
     AppLogger.approvals.info(
-      "DeviceExecutionCoordinator payload fetch success requestId=\(requestId, privacy: .public) endpointContractKey=\(request.endpointContractKey ?? "nil", privacy: .public) method=\(request.method, privacy: .public) requestUrl=\(request.requestUrl, privacy: .public)"
+      "DeviceExecutionCoordinator payload fetch success requestId=\(requestId, privacy: .public) operationKey=\(request.operationKey, privacy: .public) method=\((request.method ?? "nil"), privacy: .public) requestUrl=\((request.requestUrl ?? "nil"), privacy: .public)"
     )
-
-    guard request.isAppleRemindersIOSRequest else {
-      AppLogger.approvals.info(
-        "DeviceExecutionCoordinator skipped requestId=\(requestId, privacy: .public) reason=unsupported_contract"
-      )
-      return false
-    }
+    let unsupportedOperationReason = "Operation key is not supported by this app version"
 
     struct DeviceExecutionResultPayload: Encodable {
       let result: String
       let resultReason: String
-      let requestUrl: String
+      let requestUrl: String?
       let responseBodyJson: String?
     }
 
@@ -370,8 +364,7 @@ private final class DeviceExecutionCoordinator {
         "DeviceExecutionCoordinator reminders execution start requestId=\(requestId, privacy: .public)"
       )
       let result = try await remindersService.execute(
-        requestUrl: request.requestUrl,
-        method: request.method,
+        operationKey: request.operationKey,
         requestBodyValue: request.requestBody
       )
 
@@ -403,9 +396,12 @@ private final class DeviceExecutionCoordinator {
       AppLogger.approvals.error(
         "DeviceExecutionCoordinator reminders execution failed requestId=\(requestId, privacy: .public) error=\((error as? LocalizedError)?.errorDescription ?? error.localizedDescription, privacy: .public)"
       )
+      let isUnsupportedOperation = (error as? APIError)?.code == "ios_reminders_unsupported"
       let payload = DeviceExecutionResultPayload(
-        result: "UPSTREAM_ERROR",
-        resultReason: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription,
+        result: isUnsupportedOperation ? "UNSUPPORTED_OPERATION" : "UPSTREAM_ERROR",
+        resultReason: isUnsupportedOperation
+          ? unsupportedOperationReason
+          : (error as? LocalizedError)?.errorDescription ?? error.localizedDescription,
         requestUrl: request.requestUrl,
         responseBodyJson: nil
       )
@@ -417,7 +413,7 @@ private final class DeviceExecutionCoordinator {
           body: payload
         ) as EmptyResponse
         AppLogger.approvals.info(
-          "DeviceExecutionCoordinator posted failure result requestId=\(requestId, privacy: .public) result=UPSTREAM_ERROR"
+          "DeviceExecutionCoordinator posted failure result requestId=\(requestId, privacy: .public) result=\(payload.result, privacy: .public)"
         )
       } catch {
         AppLogger.approvals.error(

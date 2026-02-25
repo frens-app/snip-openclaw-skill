@@ -102,11 +102,17 @@ struct AuthSessionDTO: Codable {
 }
 
 struct ConnectionDTO: Codable, Identifiable {
+  struct DevicePermissionDTO: Codable {
+    let isGrantedOnCurrentDevice: Bool
+    let hasGrantedOnOtherDevices: Bool
+  }
+
   let id: String
-  let apiId: String
   let apiSlug: String
   let apiName: String
   let apiIconUrl: String?
+  let authorityMode: String?
+  let devicePermission: DevicePermissionDTO?
   let scopes: [String]
   let status: String
   let revokedAt: Date?
@@ -121,6 +127,10 @@ struct ConnectionDTO: Codable, Identifiable {
   let createdAt: Date
   let updatedAt: Date
   let accessTokenExpiresAt: Date?
+  let credentialType: String?
+  let credentialStatus: String?
+  let credentialNeedsReauthSince: Date?
+  let credentialExpiresAt: Date?
 
   var isActive: Bool {
     status == "ACTIVE" && revokedAt == nil && disabledAt == nil
@@ -128,23 +138,24 @@ struct ConnectionDTO: Codable, Identifiable {
 }
 
 struct ApiDTO: Codable, Identifiable {
-  let id: String
   let slug: String
   let name: String
   let iconUrl: String?
+
+  var id: String { slug }
 }
 
 struct ApprovalRequestDTO: Decodable, Identifiable {
-  private struct ProxiedRequestSummaryDTO: Decodable {
-    struct AgentTokenSummaryDTO: Decodable {
+  private struct OperationRequestSummaryDTO: Decodable {
+    struct AgentClientSummaryDTO: Decodable {
       let label: String?
     }
 
     let method: String?
     let requestUrl: String?
     let requestBody: JSONValue?
-    let endpointContractKey: String?
-    let agentToken: AgentTokenSummaryDTO?
+    let operationKey: String?
+    let agentClient: AgentClientSummaryDTO?
   }
 
   let id: String
@@ -158,7 +169,7 @@ struct ApprovalRequestDTO: Decodable, Identifiable {
   let requesterLabel: String?
   let requestBodyPretty: String?
   let requestBodyValue: JSONValue?
-  let endpointContractKey: String?
+  let operationKey: String?
   let permissionSummary: String
   let isAppleRemindersIOSRequest: Bool
   let canApproveOnThisDevice: Bool
@@ -171,8 +182,8 @@ struct ApprovalRequestDTO: Decodable, Identifiable {
     case method
     case createdAt
     case actionSummary
-    case endpointContractKey
-    case proxiedRequest
+    case operationKey
+    case operationRequest
     case canApproveOnThisDevice
     case approvalUnavailableReason
   }
@@ -187,17 +198,17 @@ struct ApprovalRequestDTO: Decodable, Identifiable {
     canApproveOnThisDevice = try container.decodeIfPresent(Bool.self, forKey: .canApproveOnThisDevice) ?? true
     approvalUnavailableReason = try container.decodeIfPresent(String.self, forKey: .approvalUnavailableReason)
 
-    let proxiedRequest = try container.decodeIfPresent(ProxiedRequestSummaryDTO.self, forKey: .proxiedRequest)
+    let operationRequest = try container.decodeIfPresent(OperationRequestSummaryDTO.self, forKey: .operationRequest)
     method = (try container.decodeIfPresent(String.self, forKey: .method)
-      ?? proxiedRequest?.method
+      ?? operationRequest?.method
       ?? "REQUEST").uppercased()
-    requestUrl = proxiedRequest?.requestUrl
-    requestBodyValue = proxiedRequest?.requestBody
-    requestBodyPretty = proxiedRequest?.requestBody?.prettyPrinted
-    requesterLabel = proxiedRequest?.agentToken?.label
-    requestingApiHost = URL(string: proxiedRequest?.requestUrl ?? "")?.host
-    endpointContractKey = try container.decodeIfPresent(String.self, forKey: .endpointContractKey)
-      ?? proxiedRequest?.endpointContractKey
+    requestUrl = operationRequest?.requestUrl
+    requestBodyValue = operationRequest?.requestBody
+    requestBodyPretty = operationRequest?.requestBody?.prettyPrinted
+    requesterLabel = operationRequest?.agentClient?.label
+    requestingApiHost = URL(string: operationRequest?.requestUrl ?? "")?.host
+    operationKey = try container.decodeIfPresent(String.self, forKey: .operationKey)
+      ?? operationRequest?.operationKey
     endpoint = try container.decodeIfPresent(String.self, forKey: .endpoint)
       ?? requestUrl
       ?? actionSummary
@@ -212,7 +223,7 @@ struct ApprovalRequestDTO: Decodable, Identifiable {
 
     let urlSource = requestUrl ?? endpoint
     isAppleRemindersIOSRequest =
-      (endpointContractKey?.hasPrefix("apple-reminders:") ?? false) || urlSource.hasPrefix("/reminders")
+      (operationKey?.hasPrefix("apple-reminders:") ?? false) || urlSource.hasPrefix("/reminders")
   }
 }
 
@@ -226,14 +237,16 @@ enum ApprovalDecision: String, Codable {
   case denied = "DENIED"
 }
 
-struct AgentTokenDTO: Codable, Identifiable {
+struct AgentClientDTO: Codable, Identifiable {
   let id: String
   let label: String
   let platform: String?
+  let activeBearerTokenPrefix: String?
   let maxRequestsPerHour: Int?
   let expiresAt: Date?
   let lastUsedAt: Date?
   let isRevoked: Bool
+  let revokedAt: Date?
   let createdAt: Date
   let requestCount: Int?
 }
@@ -251,21 +264,25 @@ enum NotificationPermissionStatusValue: String, Codable {
 }
 
 struct PermissionEndpointDTO: Codable, Identifiable {
-  let id: String
-  let slug: String
+  let operationKey: String
+  let operationSlug: String
+  let displayName: String?
   let method: String
-  let pathPattern: String
+  let pathPattern: String?
   let dangerLevel: String
   let defaultApprovalMode: AgentApprovalMode?
   let validApprovalModes: [AgentApprovalMode]
   let description: String?
+
+  var id: String { operationKey }
 }
 
-struct ApiWithEndpointsDTO: Codable, Identifiable {
-  let id: String
+struct ApiWithOperationsDTO: Codable, Identifiable {
   let slug: String
   let name: String
-  let endpoints: [PermissionEndpointDTO]
+  let operations: [PermissionEndpointDTO]
+
+  var id: String { slug }
 }
 
 struct TokenCreateResponseDTO: Codable {
@@ -279,12 +296,15 @@ struct TokenCreateResponseDTO: Codable {
 
 struct AgentPermissionDTO: Codable, Identifiable {
   let id: String
-  let endpointId: String?
-  let endpointSlug: String
-  let endpointDescription: String?
+  let operationKey: String
+  let operationSlug: String
+  let displayName: String?
+  let operationDescription: String?
   let apiSlug: String
   let apiName: String?
   let method: String
+  let httpMethod: String?
+  let pathPattern: String?
   let approvalMode: String
   let expiresAt: Date?
 }
@@ -292,20 +312,22 @@ struct AgentPermissionDTO: Codable, Identifiable {
 struct TokenRecentRequestDTO: Codable, Identifiable {
   let id: String
   let method: String
-  let requestUrl: String
+  let requestUrl: String?
   let result: String
   let createdAt: Date
   let durationMs: Int?
 }
 
-struct AgentTokenDetailDTO: Codable, Identifiable {
+struct AgentClientDetailDTO: Codable, Identifiable {
   let id: String
-  let token: String
   let label: String
   let platform: String?
+  let activeBearerTokenPrefix: String?
   let maxRequestsPerHour: Int?
   let expiresAt: Date?
+  let lastUsedAt: Date?
   let isRevoked: Bool
+  let revokedAt: Date?
   let createdAt: Date
   let permissions: [AgentPermissionDTO]
   let recentRequests: [TokenRecentRequestDTO]
@@ -315,7 +337,7 @@ struct AgentTokenDetailDTO: Codable, Identifiable {
 
 struct TokenPermissionsUpdatePayload: Encodable {
   struct Permission: Encodable {
-    let endpointId: String
+    let operationKey: String
     let approvalMode: AgentApprovalMode
   }
 
@@ -332,7 +354,7 @@ struct ActivityListDTO: Codable {
 }
 
 struct ActivityItemDTO: Codable, Identifiable {
-  struct AgentTokenSummaryDTO: Codable {
+  struct AgentClientSummaryDTO: Codable {
     let id: String
     let label: String
     let platform: String?
@@ -351,19 +373,27 @@ struct ActivityItemDTO: Codable, Identifiable {
   let result: String?
   let statusCode: Int?
   let createdAt: Date
-  let agentToken: AgentTokenSummaryDTO
+  let agentClient: AgentClientSummaryDTO
   let approvalRequest: ApprovalSummaryDTO?
+}
+
+struct AgentCredentialRegenerateResponseDTO: Codable {
+  let id: String
+  let token: String
+  let activeBearerTokenPrefix: String?
+  let setupMessageVersion: String?
+  let chatgptSetupMessage: String?
 }
 
 struct DeviceExecutionRequestDTO: Decodable {
   let requestId: String
-  let requestUrl: String
-  let method: String
+  let operationKey: String
+  let requestUrl: String?
+  let method: String?
   let requestBody: JSONValue?
-  let endpointContractKey: String?
 
   var isAppleRemindersIOSRequest: Bool {
-    (endpointContractKey?.hasPrefix("apple-reminders:") ?? false) || requestUrl.hasPrefix("/reminders")
+    operationKey.hasPrefix("apple-reminders:") || (requestUrl?.hasPrefix("/reminders") ?? false)
   }
 }
 

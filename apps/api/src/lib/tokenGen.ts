@@ -1,7 +1,15 @@
-import { createHmac, randomBytes, randomUUID } from "node:crypto"
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto"
 
 export function generateAgentToken(): string {
   return `snip_${randomBytes(48).toString("hex")}`
+}
+
+export function hashAgentBearerToken(input: string): string {
+  return createHash("sha256").update(input).digest("hex")
+}
+
+export function getAgentBearerTokenPrefix(input: string): string {
+  return input.slice(0, 12)
 }
 
 export function generateRefreshToken(): string {

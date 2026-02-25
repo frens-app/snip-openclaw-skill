@@ -28,7 +28,7 @@ const responseSchema = ReminderSchema
 export const remindersCreateContract = defineEndpoint({
   apiSlug: "apple-reminders",
   apiName: "Apple Reminders",
-  endpointSlug: "reminders.create",
+  operationSlug: "reminders.create",
   httpMethod: "POST",
   pathPattern: "/reminders",
   description: "Create a reminder. dueDate is optional and can be omitted to create reminders without a due date/time.",

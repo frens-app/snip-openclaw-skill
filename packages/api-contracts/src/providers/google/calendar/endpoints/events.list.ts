@@ -96,7 +96,7 @@ const responseSchema = z
 export const eventsListContract = defineEndpoint({
   apiSlug: "google-calendar",
   apiName: "Google Calendar",
-  endpointSlug: "events.list",
+  operationSlug: "events.list",
   httpMethod: "GET",
   pathPattern: "/calendar/v3/calendars/{calendarId}/events",
   description: "List calendar events",

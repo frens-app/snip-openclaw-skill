@@ -1,20 +1,22 @@
 import SwiftUI
 import UIKit
 
-struct TokenSettingsView: View {
+struct AgentClientSettingsView: View {
   @EnvironmentObject private var sessionStore: SessionStore
   private static let latestSetupMessageVersion = "v5-pending-terminal-guardrails"
 
-  let tokenId: String
+  let clientId: String
 
-  @State private var detail: AgentTokenDetailDTO?
+  @State private var detail: AgentClientDetailDTO?
   @State private var isLoading = false
   @State private var isRevoking = false
+  @State private var isRegenerating = false
   @State private var isSavingPermissions = false
   @State private var errorMessage: String?
   @State private var copiedMessage: String?
+  @State private var regeneratedToken: String?
   @State private var showRevokeConfirmation = false
-  @State private var apis: [ApiWithEndpointsDTO] = []
+  @State private var apis: [ApiWithOperationsDTO] = []
   @State private var selected: [String: PermissionSelection] = [:]
 
   private static let dateFormatter: DateFormatter = {
@@ -27,25 +29,28 @@ struct TokenSettingsView: View {
   var body: some View {
     List {
       if isLoading && detail == nil {
-        ProgressView("Loading token settings...")
+        ProgressView("Loading agent client settings...")
       } else if let errorMessage {
         Text(errorMessage)
           .foregroundStyle(.red)
       } else if let detail {
-        Section("Token") {
+        Section("Agent Client") {
           row("Label", detail.label)
           row("Platform", detail.platform ?? "Unknown")
           row("Max req / hour", detail.maxRequestsPerHour.map(String.init) ?? "120")
           row("Connected", formatDate(detail.createdAt))
+          row("Credential", detail.activeBearerTokenPrefix ?? "Unavailable")
           row("Expires", detail.expiresAt.map(formatDate) ?? "Never")
           row("Status", detail.isRevoked ? "Revoked" : "Active")
         }
 
         Section("Actions") {
-          Button("Copy token") {
-            UIPasteboard.general.string = detail.token
-            copiedMessage = "Token copied. Paste it into assistant action/tool auth only."
+          Button("Regenerate token") {
+            Task {
+              await regenerateToken()
+            }
           }
+          .disabled(detail.isRevoked || isRegenerating)
 
           if let chatgptSetupMessage = detail.chatgptSetupMessage {
             Button("Copy setup message") {
@@ -54,17 +59,17 @@ struct TokenSettingsView: View {
             }
           }
 
-          Button("Revoke token", role: .destructive) {
+          Button("Revoke agent client", role: .destructive) {
             showRevokeConfirmation = true
           }
           .disabled(detail.isRevoked || isRevoking)
 
-          Text("Paste token only into assistant action/tool auth, not into instructions.")
+          Text("Bearer tokens are only shown once at creation or regeneration.")
             .font(.footnote)
             .foregroundStyle(.secondary)
 
           if detail.setupMessageVersion != Self.latestSetupMessageVersion {
-            Text("Setup message for this token may be outdated. Create a new token and copy its setup message.")
+            Text("Setup message for this agent client may be outdated. Regenerate and copy the latest setup message.")
               .font(.footnote)
               .foregroundStyle(.orange)
           }
@@ -73,6 +78,19 @@ struct TokenSettingsView: View {
             Text(copiedMessage)
               .font(.footnote)
               .foregroundStyle(.secondary)
+          }
+        }
+
+        if let regeneratedToken {
+          Section("Regenerated token") {
+            Text(regeneratedToken)
+              .font(.footnote.monospaced())
+              .textSelection(.enabled)
+
+            Button("Copy token") {
+              UIPasteboard.general.string = regeneratedToken
+              copiedMessage = "Token copied. Paste it into assistant action/tool auth only."
+            }
           }
         }
 
@@ -97,13 +115,13 @@ struct TokenSettingsView: View {
                 .font(.headline)
                 .padding(.top, 6)
 
-              ForEach(api.endpoints) { endpoint in
+              ForEach(api.operations) { endpoint in
                 VStack(alignment: .leading, spacing: 8) {
                   Toggle(isOn: binding(for: endpoint.id, endpoint: endpoint).enabled) {
                     VStack(alignment: .leading, spacing: 4) {
-                      Text("\(endpoint.method) \(endpoint.slug)")
+                      Text("\(endpoint.method) \(endpoint.displayName ?? endpoint.operationSlug)")
                         .font(.subheadline.weight(.semibold))
-                      Text(endpoint.pathPattern)
+                      Text(endpoint.pathPattern ?? "Local operation")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                       Text("Danger: \(endpoint.dangerLevel)")
@@ -165,7 +183,7 @@ struct TokenSettingsView: View {
           } else {
             ForEach(detail.recentRequests) { request in
               VStack(alignment: .leading, spacing: 4) {
-                Text("\(request.method) \(request.requestUrl)")
+                Text("\(request.method) \(request.requestUrl ?? request.id)")
                   .font(.subheadline.weight(.semibold))
                 Text("Result: \(request.result)")
                   .font(.caption)
@@ -188,28 +206,28 @@ struct TokenSettingsView: View {
       await loadAll()
     }
     .confirmationDialog(
-      "Revoke this token?",
+      "Revoke this agent client?",
       isPresented: $showRevokeConfirmation,
       titleVisibility: .visible
     ) {
-      Button("Revoke token", role: .destructive) {
+      Button("Revoke agent client", role: .destructive) {
         Task {
-          await revokeToken()
+          await revokeAgentClient()
         }
       }
       Button("Cancel", role: .cancel) {}
     } message: {
-      Text("This will immediately prevent this token from making new requests.")
+      Text("This will immediately prevent this agent client from making new requests.")
     }
   }
 
   @MainActor
-  private func loadTokenDetail() async {
+  private func loadAgentClientDetail() async {
     errorMessage = nil
 
     do {
       let client = APIClient(tokenProvider: sessionStore)
-      detail = try await client.request("tokens/\(tokenId)")
+      detail = try await client.request("agents/\(clientId)")
       syncSelections()
     } catch {
       errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
@@ -222,7 +240,7 @@ struct TokenSettingsView: View {
 
     do {
       let client = APIClient(tokenProvider: sessionStore)
-      apis = try await client.request("permissions/endpoints")
+      apis = try await client.request("permissions/operations")
       syncSelections()
     } catch {
       errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
@@ -233,20 +251,40 @@ struct TokenSettingsView: View {
   private func loadAll() async {
     isLoading = true
     defer { isLoading = false }
-    await loadTokenDetail()
+    await loadAgentClientDetail()
     await loadEndpoints()
   }
 
   @MainActor
-  private func revokeToken() async {
+  private func revokeAgentClient() async {
     isRevoking = true
     errorMessage = nil
     defer { isRevoking = false }
 
     do {
       let client = APIClient(tokenProvider: sessionStore)
-      let _: EmptyResponse = try await client.request("tokens/\(tokenId)", method: "DELETE")
-      await loadTokenDetail()
+      let _: EmptyResponse = try await client.request("agents/\(clientId)/revoke", method: "POST")
+      await loadAgentClientDetail()
+    } catch {
+      errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+    }
+  }
+
+  @MainActor
+  private func regenerateToken() async {
+    isRegenerating = true
+    errorMessage = nil
+    defer { isRegenerating = false }
+
+    do {
+      let client = APIClient(tokenProvider: sessionStore)
+      let response: AgentCredentialRegenerateResponseDTO = try await client.request(
+        "agents/\(clientId)/regenerate",
+        method: "POST"
+      )
+      regeneratedToken = response.token
+      copiedMessage = "New token generated. Copy it now; it will not be shown again."
+      await loadAgentClientDetail()
     } catch {
       errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
     }
@@ -263,19 +301,21 @@ struct TokenSettingsView: View {
     errorMessage = nil
     defer { isSavingPermissions = false }
 
-    let payloadPermissions = selected.compactMap { endpointId, selection in
-      selection.enabled ? TokenPermissionsUpdatePayload.Permission(endpointId: endpointId, approvalMode: selection.approvalMode) : nil
+    let payloadPermissions = selected.compactMap { operationKey, selection in
+      selection.enabled
+        ? TokenPermissionsUpdatePayload.Permission(operationKey: operationKey, approvalMode: selection.approvalMode)
+        : nil
     }
 
     do {
       let client = APIClient(tokenProvider: sessionStore)
       let _: EmptyResponse = try await client.request(
-        "tokens/\(tokenId)/permissions",
+        "agents/\(clientId)/permissions",
         method: "PUT",
         body: TokenPermissionsUpdatePayload(permissions: payloadPermissions)
       )
       copiedMessage = "Permissions saved."
-      await loadTokenDetail()
+      await loadAgentClientDetail()
     } catch {
       errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
     }
@@ -310,37 +350,34 @@ struct TokenSettingsView: View {
       return
     }
 
-    var byEndpointId: [String: AgentApprovalMode] = [:]
+    var byOperationKey: [String: AgentApprovalMode] = [:]
     for permission in detail.permissions {
-      guard let endpointId = permission.endpointId else {
-        continue
-      }
-      byEndpointId[endpointId] = mode(from: permission.approvalMode)
+      byOperationKey[permission.operationKey] = mode(from: permission.approvalMode)
     }
 
     var next: [String: PermissionSelection] = [:]
     for api in apis {
-      for endpoint in api.endpoints {
-        let selectedMode = byEndpointId[endpoint.id] ?? defaultMode(for: endpoint)
+      for endpoint in api.operations {
+        let selectedMode = byOperationKey[endpoint.id] ?? defaultMode(for: endpoint)
         let modeToUse = allowedModes(for: endpoint).contains(selectedMode) ? selectedMode : defaultMode(for: endpoint)
-        next[endpoint.id] = PermissionSelection(enabled: byEndpointId[endpoint.id] != nil, approvalMode: modeToUse)
+        next[endpoint.id] = PermissionSelection(enabled: byOperationKey[endpoint.id] != nil, approvalMode: modeToUse)
       }
     }
 
     selected = next
   }
 
-  private func binding(for endpointId: String, endpoint: PermissionEndpointDTO) -> Binding<PermissionSelection> {
+  private func binding(for operationKey: String, endpoint: PermissionEndpointDTO) -> Binding<PermissionSelection> {
     Binding(
       get: {
-        selected[endpointId] ?? PermissionSelection(enabled: false, approvalMode: defaultMode(for: endpoint))
+        selected[operationKey] ?? PermissionSelection(enabled: false, approvalMode: defaultMode(for: endpoint))
       },
       set: { value in
         var next = value
         if !allowedModes(for: endpoint).contains(next.approvalMode) {
           next.approvalMode = defaultMode(for: endpoint)
         }
-        selected[endpointId] = next
+        selected[operationKey] = next
       }
     )
   }

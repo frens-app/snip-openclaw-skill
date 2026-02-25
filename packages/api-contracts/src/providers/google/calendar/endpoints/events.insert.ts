@@ -32,7 +32,7 @@ const responseSchema = GoogleCalendarEventSchema
 export const eventsInsertContract = defineEndpoint({
   apiSlug: "google-calendar",
   apiName: "Google Calendar",
-  endpointSlug: "events.insert",
+  operationSlug: "events.insert",
   httpMethod: "POST",
   pathPattern: "/calendar/v3/calendars/{calendarId}/events",
   description: "Create a calendar event",

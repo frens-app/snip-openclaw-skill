@@ -5,9 +5,9 @@ enum AppRoute: Hashable {
   case profile
   case connections
   case connectionSettings(String)
-  case tokens
-  case tokenCreate
-  case tokenSettings(String)
+  case agentClients
+  case agentClientCreate
+  case agentClientSettings(String)
   case approvals
   case activity
 }

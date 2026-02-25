@@ -126,6 +126,10 @@ struct ConnectionSettingsView: View {
   }
 
   private func statusLabel(for connection: ConnectionDTO) -> String {
+    if connection.credentialStatus == "NEEDS_REAUTH" {
+      return "Needs Reauthorization"
+    }
+
     if connection.isActive {
       return "Active"
     }

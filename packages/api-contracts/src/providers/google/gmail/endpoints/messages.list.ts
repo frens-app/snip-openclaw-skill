@@ -28,7 +28,7 @@ const responseSchema = z
 export const messagesListContract = defineEndpoint({
   apiSlug: "google-gmail",
   apiName: "Google Gmail",
-  endpointSlug: "messages.list",
+  operationSlug: "messages.list",
   httpMethod: "GET",
   pathPattern: "/gmail/v1/users/{userId}/messages",
   description: "List Gmail messages for a user",

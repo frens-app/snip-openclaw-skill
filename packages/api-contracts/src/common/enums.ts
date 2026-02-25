@@ -5,8 +5,8 @@ export const HttpMethodSchema = z.enum(HTTP_METHODS)
 export type HttpMethod = z.infer<typeof HttpMethodSchema>
 
 export const API_ENDPOINT_OPERATION_TYPES = ["READ", "WRITE", "UPDATE", "DELETE"] as const
-export const ApiEndpointOperationTypeSchema = z.enum(API_ENDPOINT_OPERATION_TYPES)
-export type ApiEndpointOperationType = z.infer<typeof ApiEndpointOperationTypeSchema>
+export const ApiOperationTypeSchema = z.enum(API_ENDPOINT_OPERATION_TYPES)
+export type ApiOperationType = z.infer<typeof ApiOperationTypeSchema>
 
 export const APPROVAL_MODES = ["AUTO", "MANUAL", "BLOCK"] as const
 export const ApprovalModeSchema = z.enum(APPROVAL_MODES)
@@ -29,7 +29,9 @@ export const PROXY_RESULTS = [
   "BLOCKED",
   "RATE_LIMITED",
   "EXPIRED",
+  "UNSUPPORTED_OPERATION",
   "UPSTREAM_ERROR",
+  "UPSTREAM_AUTH_EXPIRED",
   "TIMEOUT"
 ] as const
 export const ProxyResultSchema = z.enum(PROXY_RESULTS)

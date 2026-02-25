@@ -1,15 +1,19 @@
 import type { ApprovalMode } from "./api";
 export interface PermissionGrantInput {
-    endpointId: string;
+    operationKey: string;
     approvalMode: ApprovalMode;
     expiresAt?: string | null;
 }
 export interface TokenPermissionSummary {
     id: string;
-    endpointId: string;
-    endpointSlug: string;
+    operationKey: string;
+    operationSlug: string;
+    displayName?: string | null;
+    operationDescription?: string | null;
     apiSlug: string;
+    apiName?: string | null;
     httpMethod: string | null;
+    pathPattern?: string | null;
     method?: string | null;
     approvalMode: ApprovalMode;
     expiresAt: string | null;

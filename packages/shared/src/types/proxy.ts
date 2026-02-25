@@ -18,13 +18,15 @@ export type ProxyResult =
   | "BLOCKED"
   | "RATE_LIMITED"
   | "EXPIRED"
+  | "UNSUPPORTED_OPERATION"
   | "UPSTREAM_ERROR"
+  | "UPSTREAM_AUTH_EXPIRED"
   | "TIMEOUT"
 
 export type ProxyCompletionState = "NOT_COMPLETED" | "SUCCEEDED" | "FAILED"
 
 export interface ProxyResponse {
-  requestUrl: string
+  requestUrl: string | null
   requestBody?: Record<string, unknown>
   responseBody: Record<string, unknown> | null
   result: ProxyResult
@@ -41,7 +43,7 @@ export interface ProxySubmitResponse {
 }
 
 export interface ProxyResultEnvelope {
-  requestUrl: string
+  requestUrl: string | null
   requestBody?: Record<string, unknown>
   responseBody: Record<string, unknown> | null
   resultReason: string
@@ -62,10 +64,12 @@ export interface AgentPermissionsResponse {
   permissions: {
     apiName: string
     apiSlug: string
-    endpointSlug: string
-    endpointContractKey?: string
-    endpointDescription: string | null
+    operationKey: string
+    operationSlug: string
+    displayName?: string | null
+    operationDescription: string | null
     httpMethod: string | null
+    pathPattern?: string | null
     method?: string | null
     approvalMode: ApprovalMode
     permissionExpiresAt: string | null

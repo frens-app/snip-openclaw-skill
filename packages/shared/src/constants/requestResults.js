@@ -7,7 +7,9 @@ export const REQUEST_RESULTS = [
     "BLOCKED",
     "RATE_LIMITED",
     "EXPIRED",
+    "UNSUPPORTED_OPERATION",
     "UPSTREAM_ERROR",
+    "UPSTREAM_AUTH_EXPIRED",
     "TIMEOUT"
 ];
 //# sourceMappingURL=requestResults.js.map

@@ -24,22 +24,24 @@ const activityRoutes: FastifyPluginAsync = async (app) => {
           | "BLOCKED"
           | "RATE_LIMITED"
           | "EXPIRED"
+          | "UNSUPPORTED_OPERATION"
           | "UPSTREAM_ERROR"
+          | "UPSTREAM_AUTH_EXPIRED"
           | "TIMEOUT"
       }
 
       const parsedLimit = Number(query.limit ?? 25)
       const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 100) : 25
 
-      const requests = await prisma.proxiedRequest.findMany({
+      const requests = await prisma.operationRequest.findMany({
         where: {
           ...(query.result ? { result: query.result } : {}),
-          agentToken: {
+          agentClient: {
             userId: request.authUser.userId
           }
         },
         include: {
-          agentToken: {
+          agentClient: {
             select: {
               id: true,
               label: true,
@@ -92,15 +94,15 @@ const activityRoutes: FastifyPluginAsync = async (app) => {
 
       const { id } = request.params as { id: string }
 
-      const item = await prisma.proxiedRequest.findUnique({
+      const item = await prisma.operationRequest.findUnique({
         where: { id },
         include: {
-          agentToken: true,
+          agentClient: true,
           approvalRequest: true
         }
       })
 
-      if (!item || item.agentToken.userId !== request.authUser.userId) {
+      if (!item || item.agentClient.userId !== request.authUser.userId) {
         return reply.status(404).send({ message: "Activity item not found" })
       }
 

@@ -11,7 +11,7 @@ const responseSchema = z
 export const reminderListsListContract = defineEndpoint({
   apiSlug: "apple-reminders",
   apiName: "Apple Reminders",
-  endpointSlug: "lists.list",
+  operationSlug: "lists.list",
   httpMethod: "GET",
   pathPattern: "/reminders/lists",
   description: "List reminder lists available on device",

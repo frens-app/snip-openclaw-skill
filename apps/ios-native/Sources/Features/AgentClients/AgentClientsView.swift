@@ -1,8 +1,8 @@
 import SwiftUI
 
-struct TokensView: View {
+struct AgentClientsView: View {
   @EnvironmentObject private var sessionStore: SessionStore
-  @State private var tokens: [AgentTokenDTO] = []
+  @State private var clients: [AgentClientDTO] = []
   @State private var isLoading = false
   @State private var errorMessage: String?
 
@@ -14,24 +14,24 @@ struct TokensView: View {
 
   var body: some View {
     List {
-      if isLoading && tokens.isEmpty {
-        ProgressView("Loading agent tokens...")
+      if isLoading && clients.isEmpty {
+        ProgressView("Loading agent clients...")
       } else if let errorMessage {
         Text(errorMessage)
           .foregroundStyle(.red)
-      } else if tokens.isEmpty {
-        Text("No tokens yet.")
+      } else if clients.isEmpty {
+        Text("No agent clients yet.")
           .foregroundStyle(.secondary)
       } else {
-        ForEach(tokens) { token in
-          NavigationLink(value: AppRoute.tokenSettings(token.id)) {
+        ForEach(clients) { client in
+          NavigationLink(value: AppRoute.agentClientSettings(client.id)) {
             VStack(alignment: .leading, spacing: 4) {
-              Text(token.label)
+              Text(client.label)
                 .font(.headline)
-              Text("Connected \(relativeDate(token.createdAt))")
+              Text("Connected \(relativeDate(client.createdAt))")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-              Text("Last used \(token.lastUsedAt.map(relativeDate) ?? "never")")
+              Text("Last used \(client.lastUsedAt.map(relativeDate) ?? "never")")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             }
@@ -40,25 +40,25 @@ struct TokensView: View {
         }
       }
     }
-    .navigationTitle("Agent Tokens")
+    .navigationTitle("Agent Clients")
     .task {
-      await loadTokens()
+      await loadAgentClients()
     }
     .refreshable {
-      await loadTokens()
+      await loadAgentClients()
     }
   }
 
   @MainActor
-  private func loadTokens() async {
+  private func loadAgentClients() async {
     isLoading = true
     errorMessage = nil
     defer { isLoading = false }
 
     do {
       let client = APIClient(tokenProvider: sessionStore)
-      let allTokens: [AgentTokenDTO] = try await client.request("tokens")
-      tokens = allTokens.filter { !$0.isRevoked }
+      let allClients: [AgentClientDTO] = try await client.request("agents")
+      clients = allClients.filter { !$0.isRevoked }
     } catch {
       errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
     }

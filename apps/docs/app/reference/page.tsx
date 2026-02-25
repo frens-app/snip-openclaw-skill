@@ -78,22 +78,22 @@ export default async function ReferencePage() {
                 {api.apiSlug} · {api.baseUrl}
               </p>
               <div className="grid">
-                {api.endpoints.map((endpoint) => (
-                  <div key={`${api.apiSlug}-${endpoint.endpointSlug}`} className="code">
+                {api.operations.map((operation) => (
+                  <div key={`${api.apiSlug}-${operation.operationSlug}`} className="code">
                     <div>
-                      <strong>{endpoint.operationKey}</strong>
+                      <strong>{operation.operationKey}</strong>
                     </div>
-                    <div>submitPath={endpoint.submitPath}</div>
+                    <div>submitPath={operation.submitPath}</div>
                     <div>
-                      {endpoint.httpMethod} {endpoint.pathPattern}
-                    </div>
-                    <div>
-                      {endpoint.operationType} · {endpoint.defaultApprovalMode} · args={endpoint.operationArgsSchemaId}
+                      {operation.httpMethod} {operation.pathPattern}
                     </div>
                     <div>
-                      reqBody={endpoint.requestBodySchemaId ?? "none"} query={endpoint.querySchemaId ?? "none"}
+                      {operation.operationType} · {operation.defaultApprovalMode} · args={operation.operationArgsSchemaId}
                     </div>
-                    <div>response={endpoint.responseSchemaId}</div>
+                    <div>
+                      reqBody={operation.requestBodySchemaId ?? "none"} query={operation.querySchemaId ?? "none"}
+                    </div>
+                    <div>response={operation.responseSchemaId}</div>
                   </div>
                 ))}
               </div>

@@ -13,7 +13,7 @@ const responseSchema = z.object({}).passthrough()
 export const eventsDeleteContract = defineEndpoint({
   apiSlug: "google-calendar",
   apiName: "Google Calendar",
-  endpointSlug: "events.delete",
+  operationSlug: "events.delete",
   httpMethod: "DELETE",
   pathPattern: "/calendar/v3/calendars/{calendarId}/events/{eventId}",
   description: "Delete a calendar event",

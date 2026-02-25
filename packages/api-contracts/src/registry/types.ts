@@ -1,7 +1,7 @@
 import type { ZodTypeAny } from "zod"
 import type {
   ApiAuthorityMode,
-  ApiEndpointOperationType,
+  ApiOperationType,
   ApiExecutionLocation,
   ApprovalMode,
   HttpMethod,
@@ -18,11 +18,12 @@ export type EndpointContractMetadata = {
   key: string
   apiSlug: string
   apiName: string
-  endpointSlug: string
+  operationSlug: string
+  displayName?: string
   httpMethod: HttpMethod
   pathPattern: string
   description: string
-  operationType: ApiEndpointOperationType
+  operationType: ApiOperationType
   defaultApprovalMode: ApprovalMode
   validApprovalModes: readonly ApprovalMode[]
   autoPollIntervalMs?: number

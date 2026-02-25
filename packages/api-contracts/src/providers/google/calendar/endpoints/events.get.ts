@@ -14,7 +14,7 @@ const responseSchema = GoogleCalendarEventSchema
 export const eventsGetContract = defineEndpoint({
   apiSlug: "google-calendar",
   apiName: "Google Calendar",
-  endpointSlug: "events.get",
+  operationSlug: "events.get",
   httpMethod: "GET",
   pathPattern: "/calendar/v3/calendars/{calendarId}/events/{eventId}",
   description: "Get a calendar event",

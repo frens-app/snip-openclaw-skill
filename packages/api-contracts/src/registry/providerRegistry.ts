@@ -75,6 +75,7 @@ export type ProviderRegistryEntry = {
       | "operationArgsSchemaId"
     > & {
       slug: string
+      displayName?: string
     }
   >
 }
@@ -85,7 +86,8 @@ export const PROVIDER_REGISTRY: ProviderRegistryEntry[] = PROVIDER_METADATA.map(
     .filter((contract) => contract.apiSlug === provider.slug)
     .map((contract) => ({
       key: contract.key,
-      slug: contract.endpointSlug,
+      slug: contract.operationSlug,
+      ...(contract.displayName !== undefined ? { displayName: contract.displayName } : {}),
       httpMethod: contract.httpMethod,
       pathPattern: contract.pathPattern,
       description: contract.description,

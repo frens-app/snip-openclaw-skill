@@ -14,7 +14,7 @@ const responseSchema = GmailMessageSchema
 export const messagesGetContract = defineEndpoint({
   apiSlug: "google-gmail",
   apiName: "Google Gmail",
-  endpointSlug: "messages.get",
+  operationSlug: "messages.get",
   httpMethod: "GET",
   pathPattern: "/gmail/v1/users/{userId}/messages/{messageId}",
   description: "Fetch a Gmail message",

@@ -1,15 +1,15 @@
 import SwiftUI
 import UIKit
 
-struct TokenCreateView: View {
+struct AgentClientCreateView: View {
   @EnvironmentObject private var sessionStore: SessionStore
   private static let latestSetupMessageVersion = "v5-pending-terminal-guardrails"
 
   @State private var label = ""
-  @State private var platform: AgentPlatform = .chatgpt
+  @State private var platform: AgentPlatform = .openaiCodex
   @State private var expiresAt = ""
 
-  @State private var apis: [ApiWithEndpointsDTO] = []
+  @State private var apis: [ApiWithOperationsDTO] = []
   @State private var selected: [String: PermissionSelection] = [:]
 
   @State private var createdToken: String?
@@ -22,7 +22,7 @@ struct TokenCreateView: View {
 
   var body: some View {
     List {
-      Section("Token details") {
+      Section("Agent client details") {
         TextField("Label (e.g. Claude work assistant)", text: $label)
           .textInputAutocapitalization(.never)
           .autocorrectionDisabled()
@@ -47,27 +47,27 @@ struct TokenCreateView: View {
           applyRecommendedPreset()
         }
 
-        Text("Default: enables all endpoints with MANUAL. Recommended: enables all endpoints, AUTO for reads/GETs and MANUAL for writes/destructive actions.")
+        Text("Default: enables all operations with MANUAL. Recommended: enables all operations, AUTO for reads/GETs and MANUAL for writes/destructive actions.")
           .font(.footnote)
           .foregroundStyle(.secondary)
       }
 
-      Section("Endpoint permissions") {
+      Section("Operation permissions") {
         if isLoading && apis.isEmpty {
-          ProgressView("Loading endpoints...")
+          ProgressView("Loading operations...")
         } else {
           ForEach(apis) { api in
             Text(api.name)
               .font(.headline)
               .padding(.top, 6)
 
-            ForEach(api.endpoints) { endpoint in
+            ForEach(api.operations) { endpoint in
               VStack(alignment: .leading, spacing: 8) {
                 Toggle(isOn: binding(for: endpoint.id, endpoint: endpoint).enabled) {
                   VStack(alignment: .leading, spacing: 4) {
-                    Text("\(endpoint.method) \(endpoint.slug)")
+                    Text("\(endpoint.method) \(endpoint.displayName ?? endpoint.operationSlug)")
                       .font(.subheadline.weight(.semibold))
-                    Text(endpoint.pathPattern)
+                    Text(endpoint.pathPattern ?? "Local operation")
                       .font(.caption)
                       .foregroundStyle(.secondary)
                     Text("Danger: \(endpoint.dangerLevel)")
@@ -109,14 +109,14 @@ struct TokenCreateView: View {
       Section {
         Button {
           Task {
-            await createToken()
+            await createAgentClient()
           }
         } label: {
           HStack {
             if isSubmitting {
               ProgressView()
             }
-            Text("Create token")
+            Text("Create agent client")
           }
         }
         .disabled(isSubmitting)
@@ -181,7 +181,7 @@ struct TokenCreateView: View {
         }
       }
     }
-    .navigationTitle("Create Token")
+    .navigationTitle("Create Agent Client")
     .task {
       await loadEndpoints()
     }
@@ -228,7 +228,7 @@ struct TokenCreateView: View {
   private func normalizeSelectionsForAllowedModes() {
     var next = selected
     for api in apis {
-      for endpoint in api.endpoints {
+      for endpoint in api.operations {
         guard var current = next[endpoint.id] else {
           continue
         }
@@ -249,7 +249,7 @@ struct TokenCreateView: View {
 
     do {
       let client = APIClient(tokenProvider: sessionStore)
-      apis = try await client.request("permissions/endpoints")
+      apis = try await client.request("permissions/operations")
       normalizeSelectionsForAllowedModes()
     } catch {
       errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
@@ -257,7 +257,7 @@ struct TokenCreateView: View {
   }
 
   @MainActor
-  private func createToken() async {
+  private func createAgentClient() async {
     errorMessage = nil
 
     let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -266,12 +266,12 @@ struct TokenCreateView: View {
       return
     }
 
-    let permissions = selected.compactMap { endpointId, selection in
-      selection.enabled ? TokenPermissionPayload(endpointId: endpointId, approvalMode: selection.approvalMode) : nil
+    let permissions = selected.compactMap { operationKey, selection in
+      selection.enabled ? AgentClientPermissionPayload(operationKey: operationKey, approvalMode: selection.approvalMode) : nil
     }
 
     guard !permissions.isEmpty else {
-      errorMessage = "Select at least one endpoint"
+      errorMessage = "Select at least one operation"
       return
     }
 
@@ -281,9 +281,9 @@ struct TokenCreateView: View {
     do {
       let client = APIClient(tokenProvider: sessionStore)
       let response: TokenCreateResponseDTO = try await client.request(
-        "tokens",
+        "agents",
         method: "POST",
-        body: TokenCreatePayload(
+        body: AgentClientCreatePayload(
           label: trimmedLabel,
           platform: platform,
           expiresAt: expiresAt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : expiresAt.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -299,17 +299,17 @@ struct TokenCreateView: View {
     }
   }
 
-  private func binding(for endpointId: String, endpoint: PermissionEndpointDTO) -> Binding<PermissionSelection> {
+  private func binding(for operationKey: String, endpoint: PermissionEndpointDTO) -> Binding<PermissionSelection> {
     Binding(
       get: {
-        selected[endpointId] ?? PermissionSelection(enabled: false, approvalMode: defaultMode(for: endpoint))
+        selected[operationKey] ?? PermissionSelection(enabled: false, approvalMode: defaultMode(for: endpoint))
       },
       set: { value in
         var next = value
         if !allowedModes(for: endpoint).contains(next.approvalMode) {
           next.approvalMode = defaultMode(for: endpoint)
         }
-        selected[endpointId] = next
+        selected[operationKey] = next
       }
     )
   }
@@ -317,7 +317,7 @@ struct TokenCreateView: View {
   private func applyDefaultPreset() {
     var next: [String: PermissionSelection] = [:]
     for api in apis {
-      for endpoint in api.endpoints {
+      for endpoint in api.operations {
         next[endpoint.id] = PermissionSelection(
           enabled: true,
           approvalMode: preferredMode(for: endpoint, recommended: false)
@@ -330,7 +330,7 @@ struct TokenCreateView: View {
   private func applyRecommendedPreset() {
     var next: [String: PermissionSelection] = [:]
     for api in apis {
-      for endpoint in api.endpoints {
+      for endpoint in api.operations {
         next[endpoint.id] = PermissionSelection(
           enabled: true,
           approvalMode: preferredMode(for: endpoint, recommended: true)
@@ -347,32 +347,35 @@ private struct PermissionSelection {
 }
 
 private enum AgentPlatform: String, Codable, CaseIterable, Identifiable {
-  case claude = "CLAUDE"
-  case chatgpt = "CHATGPT"
+  case claudeCode = "CLAUDE_CODE"
+  case openaiCodex = "OPENAI_CODEX"
+  case openclaw = "OPENCLAW"
   case other = "OTHER"
 
   var id: String { rawValue }
 
   var displayName: String {
     switch self {
-    case .claude:
-      return "Claude"
-    case .chatgpt:
-      return "ChatGPT"
+    case .claudeCode:
+      return "Claude Code"
+    case .openaiCodex:
+      return "OpenAI Codex"
+    case .openclaw:
+      return "OpenClaw"
     case .other:
       return "Other"
     }
   }
 }
 
-private struct TokenCreatePayload: Encodable {
+private struct AgentClientCreatePayload: Encodable {
   let label: String
   let platform: AgentPlatform
   let expiresAt: String?
-  let permissions: [TokenPermissionPayload]
+  let permissions: [AgentClientPermissionPayload]
 }
 
-private struct TokenPermissionPayload: Encodable {
-  let endpointId: String
+private struct AgentClientPermissionPayload: Encodable {
+  let operationKey: String
   let approvalMode: AgentApprovalMode
 }

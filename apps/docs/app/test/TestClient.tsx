@@ -7,7 +7,7 @@ type OperationSummary = {
   submitPath: string
   providerSlug: string
   providerName: string
-  endpointSlug: string
+  operationSlug: string
   method: string
   description: string | null
 }

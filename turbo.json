@@ -10,7 +10,7 @@
     "dev": {
       "cache": false,
       "persistent": true,
-      "dependsOn": ["@snip/infra#up", "@snip/db#db:push"]
+      "dependsOn": ["@snip/infra#up", "@snip/db#db:seed"]
     },
     "lint": {},
     "db:generate": {
@@ -21,7 +21,8 @@
       "dependsOn": ["@snip/infra#up"]
     },
     "db:seed": {
-      "cache": false
+      "cache": false,
+      "dependsOn": ["@snip/db#db:push"]
     },
     "up": {
       "cache": false,

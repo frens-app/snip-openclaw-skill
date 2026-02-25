@@ -16,12 +16,12 @@ function componentName(schemaId: string): string {
 }
 
 function submitPathForOperationKey(operationKey: string): string {
-  const [providerSlug, endpointSlug] = operationKey.split(":")
-  if (!providerSlug || !endpointSlug) {
+  const [providerSlug, operationSlug] = operationKey.split(":")
+  if (!providerSlug || !operationSlug) {
     throw new Error(`Invalid operation key: ${operationKey}`)
   }
 
-  return `/v3/operation-requests/${providerSlug}/${endpointSlug}`
+  return `/v3/operation-requests/${providerSlug}/${operationSlug}`
 }
 
 function submitRequestSchemaName(operationKey: string): string {
@@ -30,6 +30,38 @@ function submitRequestSchemaName(operationKey: string): string {
 
 function submitOperationId(operationKey: string): string {
   return `submitOperationRequestV3_${componentName(operationKey)}`
+}
+
+function assertOperationSubmitPaths(document: Record<string, unknown>) {
+  const paths = document["paths"]
+  if (!paths || typeof paths !== "object") {
+    throw new Error("Generated OpenAPI document is missing a valid paths object")
+  }
+
+  const gmailContracts = ENDPOINT_CONTRACTS.filter((contract) => contract.apiSlug === "google-gmail")
+  if (gmailContracts.length === 0) {
+    throw new Error("OpenAPI generation requires at least one google-gmail endpoint contract")
+  }
+
+  const pathMap = paths as Record<string, unknown>
+  const missingSubmitPaths: string[] = []
+
+  for (const contract of ENDPOINT_CONTRACTS) {
+    const submitPath = submitPathForOperationKey(contract.key)
+    const pathItem = pathMap[submitPath]
+    const submitOperation =
+      pathItem && typeof pathItem === "object" ? (pathItem as Record<string, unknown>)["post"] : undefined
+
+    if (!submitOperation || typeof submitOperation !== "object") {
+      missingSubmitPaths.push(`${contract.key} -> ${submitPath}`)
+    }
+  }
+
+  if (missingSubmitPaths.length > 0) {
+    throw new Error(
+      `OpenAPI generation is missing ${missingSubmitPaths.length} operation submit path(s):\n${missingSubmitPaths.join("\n")}`
+    )
+  }
 }
 
 async function main() {
@@ -44,9 +76,10 @@ async function main() {
         providerName: z.string(),
         providerIconUrl: z.string().nullable(),
         providerBaseUrl: z.string(),
-        endpointSlug: z.string(),
-        method: z.string(),
-        pathPattern: z.string(),
+        operationSlug: z.string(),
+        displayName: z.string().nullable(),
+        method: z.string().nullable(),
+        pathPattern: z.string().nullable(),
         submitPath: z.string(),
         description: z.string().nullable(),
         approvalMode: z.string(),
@@ -79,8 +112,8 @@ async function main() {
         responseSchema: z.record(z.unknown()).nullable(),
         transportHints: z
           .object({
-            method: z.string(),
-            pathPattern: z.string()
+            method: z.string().nullable(),
+            pathPattern: z.string().nullable()
           })
           .strict()
       })
@@ -101,7 +134,9 @@ async function main() {
           "BLOCKED",
           "RATE_LIMITED",
           "EXPIRED",
+          "UNSUPPORTED_OPERATION",
           "UPSTREAM_ERROR",
+          "UPSTREAM_AUTH_EXPIRED",
           "TIMEOUT"
         ]),
         completionState: z.enum(["NOT_COMPLETED", "SUCCEEDED", "FAILED"]),
@@ -294,6 +329,8 @@ async function main() {
     },
     servers: [{ url: "https://api.snip.app" }]
   }) as unknown as Record<string, unknown>
+
+  assertOperationSubmitPaths(document)
 
   const paths = document["paths"]
   if (paths && typeof paths === "object") {

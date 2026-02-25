@@ -18,6 +18,7 @@ enum ConnectedToolsItem: Hashable {
 
 enum ConnectedToolsSelection {
   case connect(String)
+  case openSettings(String)
   case openConnection(String)
 }
 
@@ -225,15 +226,20 @@ final class AgentAccessCell: UICollectionViewCell {
 
   private func tokenGradient(for platform: String?) -> [CGColor] {
     switch platform?.uppercased() {
-    case "CLAUDE":
+    case "CLAUDE_CODE":
       return [
         UIColor(red: 0.96, green: 0.46, blue: 0.16, alpha: 1).cgColor,
         UIColor(red: 0.93, green: 0.62, blue: 0.27, alpha: 1).cgColor
       ]
-    case "CHATGPT":
+    case "OPENAI_CODEX":
       return [
         UIColor(red: 0.35, green: 0.80, blue: 0.76, alpha: 1).cgColor,
         UIColor(red: 0.55, green: 0.86, blue: 0.81, alpha: 1).cgColor
+      ]
+    case "OPENCLAW":
+      return [
+        UIColor(red: 0.40, green: 0.56, blue: 0.96, alpha: 1).cgColor,
+        UIColor(red: 0.62, green: 0.74, blue: 0.99, alpha: 1).cgColor
       ]
     default:
       return [UIColor.systemBlue.cgColor, UIColor.systemTeal.cgColor]
@@ -242,9 +248,9 @@ final class AgentAccessCell: UICollectionViewCell {
 
   private func platformLogo(for platform: String?) -> UIImage? {
     switch platform?.uppercased() {
-    case "CLAUDE":
+    case "CLAUDE_CODE":
       return UIImage(named: "ClaudeLogo")
-    case "CHATGPT":
+    case "OPENAI_CODEX":
       return UIImage(named: "ChatGPTLogo")
     default:
       return nil
@@ -254,17 +260,20 @@ final class AgentAccessCell: UICollectionViewCell {
   private func resolvedPlatformKey(platform: String?, agentName: String) -> String? {
     if let platform, !platform.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
       let normalized = platform.uppercased()
-      if normalized == "CLAUDE" || normalized == "CHATGPT" {
+      if normalized == "CLAUDE_CODE" || normalized == "OPENAI_CODEX" || normalized == "OPENCLAW" {
         return normalized
       }
     }
 
     let loweredName = agentName.lowercased()
     if loweredName.contains("claude") {
-      return "CLAUDE"
+      return "CLAUDE_CODE"
     }
-    if loweredName.contains("chatgpt") || loweredName.contains("chat gpt") {
-      return "CHATGPT"
+    if loweredName.contains("codex") || loweredName.contains("openai") || loweredName.contains("chatgpt") {
+      return "OPENAI_CODEX"
+    }
+    if loweredName.contains("openclaw") {
+      return "OPENCLAW"
     }
     return nil
   }
@@ -341,7 +350,12 @@ struct ConnectedToolsCollectionView: UIViewRepresentable {
         cell.configureConnected(model)
       case .available(let model):
         cell.configureAvailable(model, isConnecting: connectingSlugs.contains(model.apiSlug)) {
-          self.onSelect(.connect(model.apiSlug))
+          switch model.connectAction {
+          case .connect:
+            self.onSelect(.connect(model.apiSlug))
+          case .openSettings:
+            self.onSelect(.openSettings(model.apiSlug))
+          }
         }
       }
 
@@ -483,12 +497,7 @@ final class ConnectedToolCell: UICollectionViewCell {
     titleLabel.text = model.name
     setIcon(urlString: model.iconUrl, fallbackSystemName: "powerplug.fill")
 
-    if let connectedAt = model.connectedAt {
-      let relative = Self.relativeFormatter.localizedString(for: connectedAt, relativeTo: Date())
-      statusLabel.text = "Connected \(relative)"
-    } else {
-      statusLabel.text = "Connected"
-    }
+    statusLabel.text = model.statusText
 
     connectButton.isHidden = false
     connectButton.isEnabled = false
@@ -502,10 +511,10 @@ final class ConnectedToolCell: UICollectionViewCell {
     setGradientColors([UIColor.secondarySystemBackground.cgColor, UIColor.tertiarySystemBackground.cgColor])
 
     titleLabel.textColor = .label
-    statusLabel.textColor = .secondaryLabel
+    statusLabel.textColor = model.connectionState == .connectedElsewhere ? .systemOrange : .secondaryLabel
     iconView.tintColor = .secondaryLabel
     titleLabel.text = model.name
-    statusLabel.text = "Not connected"
+    statusLabel.text = model.statusText
     setIcon(urlString: model.iconUrl, fallbackSystemName: "powerplug.fill")
 
     onConnectTap = onConnect
@@ -513,7 +522,7 @@ final class ConnectedToolCell: UICollectionViewCell {
     connectButton.isEnabled = !isConnecting
     connectButton.isUserInteractionEnabled = true
     connectButton.configuration?.image = nil
-    connectButton.configuration?.title = isConnecting ? "Connecting..." : "Connect"
+    connectButton.configuration?.title = isConnecting ? "Connecting..." : model.connectButtonTitle
   }
 
   @objc

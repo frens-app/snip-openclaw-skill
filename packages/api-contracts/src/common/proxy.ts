@@ -32,7 +32,7 @@ export const ProxySubmitResponseV2Schema = z
 
 export const ProxyResultEnvelopeV2Schema = z
   .object({
-    requestUrl: NonEmptyStringSchema,
+    requestUrl: NonEmptyStringSchema.nullable(),
     requestBody: z.record(z.unknown()).optional(),
     responseBody: z.record(z.unknown()).nullable(),
     resultReason: NonEmptyStringSchema,
@@ -62,10 +62,12 @@ export const AgentPermissionsResponseV2Schema = z
           .object({
             apiName: NonEmptyStringSchema,
             apiSlug: NonEmptyStringSchema,
-            endpointSlug: NonEmptyStringSchema,
-            endpointContractKey: NonEmptyStringSchema,
-            endpointDescription: z.string().nullable(),
+            operationKey: NonEmptyStringSchema,
+            operationSlug: NonEmptyStringSchema,
+            displayName: z.string().nullable().optional(),
+            operationDescription: z.string().nullable(),
             httpMethod: z.string().nullable(),
+            pathPattern: z.string().nullable().optional(),
             method: z.string().nullable().optional(),
             approvalMode: z.string(),
             permissionExpiresAt: z.string().nullable(),

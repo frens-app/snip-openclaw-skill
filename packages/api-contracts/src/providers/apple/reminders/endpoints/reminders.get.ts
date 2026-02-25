@@ -13,7 +13,7 @@ const responseSchema = ReminderSchema
 export const remindersGetContract = defineEndpoint({
   apiSlug: "apple-reminders",
   apiName: "Apple Reminders",
-  endpointSlug: "reminders.get",
+  operationSlug: "reminders.get",
   httpMethod: "GET",
   pathPattern: "/reminders/{reminderId}",
   description: "Fetch a reminder by id",

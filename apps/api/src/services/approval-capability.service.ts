@@ -1,8 +1,8 @@
 import { ApiAuthorityMode, ApiExecutionLocation, DevicePlatform } from "@snip/db"
 
 type ApprovalCapabilityInput = {
-  proxiedRequest: {
-    endpoint: {
+  operationRequest: {
+    operation: {
       executionLocation: ApiExecutionLocation | null
       authorityMode: ApiAuthorityMode | null
       api: {
@@ -22,16 +22,16 @@ export function getApprovalCapability(
   approval: ApprovalCapabilityInput,
   devicePlatform: DevicePlatform | null
 ): ApprovalCapability {
-  const endpoint = approval.proxiedRequest?.endpoint
-  if (!endpoint) {
+  const operation = approval.operationRequest?.operation
+  if (!operation) {
     return {
       canApproveOnThisDevice: true,
       approvalUnavailableReason: null
     }
   }
 
-  const effectiveExecutionLocation = endpoint.executionLocation ?? endpoint.api.defaultExecutionLocation
-  const effectiveAuthorityMode = endpoint.authorityMode ?? endpoint.api.defaultAuthorityMode
+  const effectiveExecutionLocation = operation.executionLocation ?? operation.api.defaultExecutionLocation
+  const effectiveAuthorityMode = operation.authorityMode ?? operation.api.defaultAuthorityMode
   const requiresIOSDeviceApproval =
     effectiveExecutionLocation === "IOS_DEVICE" || effectiveAuthorityMode === "DEVICE_PERMISSION"
 

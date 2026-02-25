@@ -1,4 +1,4 @@
-API_BASE_URL = http:/$()/bli.ngrok.app
+API_BASE_URL = https:/$()/bli.ngrok.app
 GOOGLE_IOS_CLIENT_ID = 280544750016-47pku0ff9rrvhked3bk1q1q0et51rl7h.apps.googleusercontent.com
 //GOOGLE_SERVER_CLIENT_ID = REPLACE_ME
 GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.280544750016-47pku0ff9rrvhked3bk1q1q0et51rl7h
