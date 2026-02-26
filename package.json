@@ -8,9 +8,10 @@
     "apps/*"
   ],
   "scripts": {
+    "urls:sync": "bash ./scripts/sync-public-urls.sh",
     "branding:generate": "node --import tsx scripts/generate-agent-branding.ts",
     "branding:test": "node --import tsx scripts/generate-agent-branding.ts --check",
-    "dev": "yarn branding:generate && yarn workspace @snip/api-contracts build:contracts && turbo dev --filter=@snip/api --filter=@snip/docs --filter=@snip/infra",
+    "dev": "yarn branding:generate && yarn workspace @snip/api-contracts build:contracts && turbo dev --filter=@snip/api --filter=@snip/docs --filter=@snip/web --filter=@snip/infra",
     "build": "yarn branding:test && turbo build",
     "lint": "turbo lint",
     "contracts:build": "yarn workspace @snip/api-contracts build:contracts",

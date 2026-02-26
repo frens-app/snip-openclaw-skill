@@ -14,7 +14,7 @@ const AUTHORIZE_RATE_LIMIT_WINDOW_MS = 60_000
 const POLL_INTERVAL_SECONDS = 5
 const GRANT_TTL_SECONDS = 15 * 60
 const CLEANUP_INTERVAL_MS = 5 * 60_000
-const VERIFICATION_URL_BASE = "https://bli.ngrok.app/connect"
+const VERIFICATION_URL_BASE = `${config.publicWebBaseUrl.replace(/\/+$/, "")}/connect`
 
 type CounterWindow = {
   count: number
@@ -236,11 +236,14 @@ const agentGrantRoutes: FastifyPluginAsync = async (app) => {
       })
     }
 
+    const verificationUrlComplete = `${VERIFICATION_URL_BASE}/${created.userCode}`
+
     return reply.send({
       device_code: created.deviceCode,
       user_code: created.userCode,
       verification_url: VERIFICATION_URL_BASE,
-      verification_url_complete: `${VERIFICATION_URL_BASE}/${created.userCode}`,
+      verification_url_complete: verificationUrlComplete,
+      redirect_url: verificationUrlComplete,
       expires_in: GRANT_TTL_SECONDS,
       interval: POLL_INTERVAL_SECONDS
     })

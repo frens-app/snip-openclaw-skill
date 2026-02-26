@@ -1,7 +1,9 @@
 import { config as loadDotenv } from "dotenv"
+import { resolvePublicUrlConfig } from "./public-url-config.js"
 
-loadDotenv({ path: ".env.local" })
 loadDotenv({ path: ".env" })
+loadDotenv({ path: ".env.public.local" })
+loadDotenv({ path: ".env.local", override: true })
 
 export interface AppConfig {
   port: number
@@ -12,6 +14,10 @@ export interface AppConfig {
   accessTokenSecret: string
   refreshTokenPepper: string
   apiBaseUrl: string
+  publicApiBaseUrl: string
+  publicWebBaseUrl: string
+  publicDocsBaseUrl: string
+  publicAppLinkHosts: string[]
   googleClientId: string | undefined
   googleClientSecret: string | undefined
   appleClientId: string | undefined
@@ -90,6 +96,7 @@ const deviceGrantEncryptionKey = process.env.DEVICE_GRANT_ENCRYPTION_KEY?.trim()
   : Buffer.from(encryptionKey, "hex").toString("base64")
 const accessTokenSecret = getEnv("ACCESS_TOKEN_SECRET", "dev-only-access-token-secret")
 const refreshTokenPepper = getEnv("REFRESH_TOKEN_PEPPER", "dev-only-refresh-token-pepper")
+const resolvedPublicUrlConfig = resolvePublicUrlConfig(process.env)
 
 assertNotInsecureProductionSecret("ENCRYPTION_KEY", encryptionKey, [
   "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
@@ -110,6 +117,10 @@ export const config: AppConfig = {
   accessTokenSecret,
   refreshTokenPepper,
   apiBaseUrl: getEnv("API_BASE_URL", "http://localhost:3001"),
+  publicApiBaseUrl: resolvedPublicUrlConfig.publicApiBaseUrl,
+  publicWebBaseUrl: resolvedPublicUrlConfig.publicWebBaseUrl,
+  publicDocsBaseUrl: resolvedPublicUrlConfig.publicDocsBaseUrl,
+  publicAppLinkHosts: resolvedPublicUrlConfig.publicAppLinkHosts,
   googleClientId: getOptionalEnv("GOOGLE_CLIENT_ID"),
   googleClientSecret: getOptionalEnv("GOOGLE_CLIENT_SECRET"),
   appleClientId: getOptionalEnv("APPLE_CLIENT_ID"),

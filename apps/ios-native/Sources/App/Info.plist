@@ -47,6 +47,8 @@
 	<string>$(GOOGLE_REVERSED_CLIENT_ID)</string>
 	<key>GOOGLE_SERVER_CLIENT_ID</key>
 	<string>$(GOOGLE_SERVER_CLIENT_ID)</string>
+	<key>PUBLIC_APP_LINK_HOSTS</key>
+	<string>$(PUBLIC_APP_LINK_HOSTS)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSRemindersFullAccessUsageDescription</key>

@@ -327,7 +327,7 @@ async function main() {
       version: "v3",
       description: "Canonical v3 semantic operation contracts for Snip"
     },
-    servers: [{ url: "https://api.snip.app" }]
+    servers: [{ url: "https://api.getsnip.app" }]
   }) as unknown as Record<string, unknown>
 
   assertOperationSubmitPaths(document)

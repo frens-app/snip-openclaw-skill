@@ -35,4 +35,25 @@ enum AppConfig {
     }
     return false
   }
+
+  static var publicAppLinkHosts: Set<String> {
+    if
+      let value = Bundle.main.object(forInfoDictionaryKey: "PUBLIC_APP_LINK_HOSTS") as? String,
+      !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    {
+      let hosts = value
+        .split(separator: ",")
+        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        .filter { !$0.isEmpty }
+      if !hosts.isEmpty {
+        return Set(hosts)
+      }
+    }
+
+    if let fallbackHost = apiBaseURL.host?.lowercased(), !fallbackHost.isEmpty {
+      return [fallbackHost]
+    }
+
+    return []
+  }
 }

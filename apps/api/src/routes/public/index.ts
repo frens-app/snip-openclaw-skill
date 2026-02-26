@@ -51,7 +51,7 @@ const publicRoutes: FastifyPluginAsync = async (app) => {
       const proto = protoHeader?.split(",")[0]?.trim()
       const host = request.headers.host
       const requestDerivedBaseUrl = proto && host ? `${proto}://${host}` : null
-      const apiBaseUrl = (requestDerivedBaseUrl ?? config.apiBaseUrl).replace(/\/+$/, "")
+      const apiBaseUrl = (requestDerivedBaseUrl ?? config.publicApiBaseUrl).replace(/\/+$/, "")
       return reply.send({
         ...document,
         servers: [{ url: apiBaseUrl }]
@@ -69,7 +69,7 @@ const publicRoutes: FastifyPluginAsync = async (app) => {
       version: "v3",
       description:
         "Snip v3 semantic operation contracts for typed execution, polling, and recovery-aware schema refresh.",
-      apiBaseUrl: config.apiBaseUrl,
+      apiBaseUrl: config.publicApiBaseUrl,
       auth: {
         type: "bearer",
         header: "Authorization: Bearer snip_<token>",
@@ -169,12 +169,11 @@ const publicRoutes: FastifyPluginAsync = async (app) => {
       examples: [
         {
           name: "List operations (v3)",
-          curl: "curl -H 'Authorization: Bearer snip_xxx' https://api.snip.app/v3/operations",
+          curl: `curl -H 'Authorization: Bearer snip_xxx' ${config.publicApiBaseUrl}/v3/operations`,
         },
         {
           name: "Submit operation request (v3)",
-          curl:
-            "curl -X POST https://api.snip.app/v3/operation-requests/google-calendar/events.insert -H 'Authorization: Bearer snip_xxx' -H 'Content-Type: application/json' -d '{\"input\":{\"calendarId\":\"primary\",\"summary\":\"Snip demo\",\"start\":{\"dateTime\":\"2026-02-20T10:00:00-05:00\",\"timeZone\":\"America/New_York\"},\"end\":{\"dateTime\":\"2026-02-20T10:30:00-05:00\",\"timeZone\":\"America/New_York\"}},\"clientSchemaSetHash\":\"<from-list-operations>\"}'",
+          curl: `curl -X POST ${config.publicApiBaseUrl}/v3/operation-requests/google-calendar/events.insert -H 'Authorization: Bearer snip_xxx' -H 'Content-Type: application/json' -d '{"input":{"calendarId":"primary","summary":"Snip demo","start":{"dateTime":"2026-02-20T10:00:00-05:00","timeZone":"America/New_York"},"end":{"dateTime":"2026-02-20T10:30:00-05:00","timeZone":"America/New_York"}},"clientSchemaSetHash":"<from-list-operations>"}'`,
         },
       ],
     }

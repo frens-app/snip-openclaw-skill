@@ -266,7 +266,7 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
         permissions: created.permissions.map(toPermissionSummary),
         setupMessageVersion,
         chatgptSetupMessage: buildChatGptSetupMessage({
-          apiBaseUrl: config.apiBaseUrl,
+          apiBaseUrl: config.publicApiBaseUrl,
           tokenLabel: created.label
         })
       }
@@ -402,7 +402,7 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
         })),
         setupMessageVersion,
         chatgptSetupMessage: buildChatGptSetupMessage({
-          apiBaseUrl: config.apiBaseUrl,
+          apiBaseUrl: config.publicApiBaseUrl,
           tokenLabel: client.label
         })
       }
@@ -699,7 +699,7 @@ const tokenRoutes: FastifyPluginAsync = async (app) => {
         activeBearerTokenPrefix: createdCredential.bearerTokenPrefix,
         setupMessageVersion,
         chatgptSetupMessage: buildChatGptSetupMessage({
-          apiBaseUrl: config.apiBaseUrl,
+          apiBaseUrl: config.publicApiBaseUrl,
           tokenLabel: client.label
         })
       }

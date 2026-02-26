@@ -6,7 +6,8 @@
   <string>$(APS_ENVIRONMENT)</string>
   <key>com.apple.developer.associated-domains</key>
   <array>
-    <string>applinks:bli.ngrok.app</string>
+    <string>applinks:$(APP_LINK_HOST_PRIMARY)</string>
+    <string>applinks:$(APP_LINK_HOST_SECONDARY)</string>
   </array>
 </dict>
 </plist>

@@ -309,7 +309,8 @@ private enum AgentGrantDeepLinkParser {
       }
     } else if
       url.scheme?.lowercased() == "https",
-      url.host?.lowercased() == "bli.ngrok.app"
+      let host = url.host?.lowercased(),
+      AppConfig.publicAppLinkHosts.contains(host)
     {
       let pathComponents = url.pathComponents.filter { $0 != "/" }
       if pathComponents.count >= 2, pathComponents[0].lowercased() == "connect" {
