@@ -39,6 +39,27 @@ struct SnipNativeApp: App {
             sessionStore.queueAgentGrantUserCode(userCode)
           }
         }
+        .onOpenURL { url in
+          guard let code = AgentGrantDeepLinkParser.userCode(from: url) else {
+            return
+          }
+
+          Task { @MainActor in
+            sessionStore.queueAgentGrantUserCode(code)
+          }
+        }
+        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { userActivity in
+          guard
+            let url = userActivity.webpageURL,
+            let code = AgentGrantDeepLinkParser.userCode(from: url)
+          else {
+            return
+          }
+
+          Task { @MainActor in
+            sessionStore.queueAgentGrantUserCode(code)
+          }
+        }
         .onChange(of: sessionStore.isAuthenticated) { _, isAuthenticated in
           guard isAuthenticated else {
             return

@@ -1,6 +1,6 @@
 ---
-name: openclaw-skill
-description: Configure OpenClaw to use Snip v3 typed operation execution with ChatGPT-Actions-style runtime rules, including OpenAPI import, device-grant connection setup, submitPath execution, polling, and recovery handling. Use when setting up OpenClaw against Snip (including ngrok routes), rotating or validating Snip bearer tokens, or fixing auth/schema import failures. Always enforce local token handling by checking for a valid saved token first and never accepting bearer tokens through chat messages.
+name: snip-skill
+description: Configure OpenClaw to use Snip v3 typed operation execution with ChatGPT-Actions-style runtime rules, including OpenAPI import, device-grant connection setup, submitPath execution, polling, and recovery handling. Use when setting up OpenClaw against Snip, rotating or validating Snip bearer tokens, or fixing auth/schema import failures. Always enforce local token handling by checking for a valid saved token first and never accepting bearer tokens through chat messages.
 ---
 
 # OpenClaw Skill
@@ -18,16 +18,10 @@ Use this skill to configure and operate OpenClaw with Snip while keeping bearer 
 
 Use `OPENCLAW_SNIP_TOKEN_FILE` to override the token file path when needed.
 
-Use this base API URL pattern in all command examples:
+Set this once before running commands:
 
 ```bash
-BASE_URL="${SNIP_API_BASE_URL:-https://api.getsnip.app}"
-```
-
-For local dev overrides:
-
-```bash
-export SNIP_API_BASE_URL=https://api-bli.ngrok.app
+export SNIP_API_BASE_URL="${SNIP_API_BASE_URL:-https://api.getsnip.app}"
 ```
 
 ## Device grant setup flow (when token is missing)
@@ -35,9 +29,7 @@ export SNIP_API_BASE_URL=https://api-bli.ngrok.app
 ### 1. Request a device code
 
 ```bash
-BASE_URL="${SNIP_API_BASE_URL:-https://api.getsnip.app}"
-
-DEVICE_RESPONSE=$(curl -s -X POST "${BASE_URL}/v3/agent-grant/authorize" \
+DEVICE_RESPONSE=$(curl -s -X POST "${SNIP_API_BASE_URL}/v3/agent-grant/authorize" \
   -H "Content-Type: application/json" \
   -d '{
     "platform": "OPENCLAW",
@@ -70,7 +62,7 @@ ATTEMPT=0
 ACCESS_TOKEN=""
 
 while [ "${ATTEMPT}" -lt "${MAX_ATTEMPTS}" ]; do
-  TOKEN_RESPONSE=$(curl -s -X POST "${BASE_URL}/v3/agent-grant/token" \
+  TOKEN_RESPONSE=$(curl -s -X POST "${SNIP_API_BASE_URL}/v3/agent-grant/token" \
     -H "Content-Type: application/json" \
     -d "{\"device_code\":\"${DEVICE_CODE}\"}")
 
@@ -115,12 +107,12 @@ Then run:
 scripts/check-token.sh
 ```
 
-## Setup workflow (production-default URL + optional override)
+## Setup workflow
 
 1. Use this API base URL:
-- `https://api.getsnip.app` by default, or `${SNIP_API_BASE_URL}` when set.
+- `${SNIP_API_BASE_URL}`
 2. Configure OpenClaw to import OpenAPI from:
-`${SNIP_API_BASE_URL:-https://api.getsnip.app}/public/openapi/v3.json`
+`${SNIP_API_BASE_URL}/public/openapi/v3.json`
 3. Configure auth in OpenClaw tool/action settings:
 - Header: `Authorization`
 - Value format: `Bearer <token>`
@@ -134,15 +126,15 @@ Authentication:
 Authorization: Bearer <YOUR_SNIP_TOKEN>
 
 Integration endpoints:
-- Base URL: ${SNIP_API_BASE_URL:-https://api.getsnip.app}
+- Base URL: ${SNIP_API_BASE_URL}
 - List operations: GET /v3/operations
 - Operation detail: GET /v3/operations/{operationKey}
 - Submit operation request: POST {submitPath from GET /v3/operations}
 - Poll operation result: GET /v3/operation-requests/{requestId}
 
 Docs:
-- LLM docs: ${SNIP_API_BASE_URL:-https://api.getsnip.app}/public/llm-docs/v3
-- OpenAPI: ${SNIP_API_BASE_URL:-https://api.getsnip.app}/public/openapi/v3.json
+- LLM docs: ${SNIP_API_BASE_URL}/public/llm-docs/v3
+- OpenAPI: ${SNIP_API_BASE_URL}/public/openapi/v3.json
 
 Trigger rules:
 - Cache GET /v3/operations for cacheTtlSeconds within the current conversation and reuse it.
