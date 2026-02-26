@@ -30,6 +30,15 @@ struct SnipNativeApp: App {
             sessionStore.queuePushRoute(route)
           }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .didReceiveAgentGrantDeepLink)) { notification in
+          guard let userCode = notification.object as? String else {
+            return
+          }
+
+          Task { @MainActor in
+            sessionStore.queueAgentGrantUserCode(userCode)
+          }
+        }
         .onChange(of: sessionStore.isAuthenticated) { _, isAuthenticated in
           guard isAuthenticated else {
             return
@@ -158,6 +167,36 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
   func application(
     _ application: UIApplication,
+    open url: URL,
+    options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+  ) -> Bool {
+    guard let code = AgentGrantDeepLinkParser.userCode(from: url) else {
+      return false
+    }
+
+    NotificationCenter.default.post(name: .didReceiveAgentGrantDeepLink, object: code)
+    return true
+  }
+
+  func application(
+    _ application: UIApplication,
+    continue userActivity: NSUserActivity,
+    restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void
+  ) -> Bool {
+    guard
+      userActivity.activityType == NSUserActivityTypeBrowsingWeb,
+      let url = userActivity.webpageURL,
+      let code = AgentGrantDeepLinkParser.userCode(from: url)
+    else {
+      return false
+    }
+
+    NotificationCenter.default.post(name: .didReceiveAgentGrantDeepLink, object: code)
+    return true
+  }
+
+  func application(
+    _ application: UIApplication,
     didReceiveRemoteNotification userInfo: [AnyHashable: Any],
     fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
   ) {
@@ -253,6 +292,40 @@ extension Notification.Name {
   static let didRegisterAPNSToken = Notification.Name("didRegisterAPNSToken")
   static let didTapPushNotification = Notification.Name("didTapPushNotification")
   static let didReceiveForegroundPushNotification = Notification.Name("didReceiveForegroundPushNotification")
+  static let didReceiveAgentGrantDeepLink = Notification.Name("didReceiveAgentGrantDeepLink")
+}
+
+private enum AgentGrantDeepLinkParser {
+  static func userCode(from url: URL) -> String? {
+    let code: String?
+    if url.scheme?.lowercased() == "snip" {
+      let pathComponents = url.pathComponents.filter { $0 != "/" }
+      if url.host?.lowercased() == "connect", let first = pathComponents.first {
+        code = first
+      } else if pathComponents.count >= 2, pathComponents[0].lowercased() == "connect" {
+        code = pathComponents[1]
+      } else {
+        code = nil
+      }
+    } else if
+      url.scheme?.lowercased() == "https",
+      url.host?.lowercased() == "bli.ngrok.app"
+    {
+      let pathComponents = url.pathComponents.filter { $0 != "/" }
+      if pathComponents.count >= 2, pathComponents[0].lowercased() == "connect" {
+        code = pathComponents[1]
+      } else {
+        code = nil
+      }
+    } else {
+      code = nil
+    }
+
+    guard let code, code.range(of: #"^\d{8}$"#, options: .regularExpression) != nil else {
+      return nil
+    }
+    return code
+  }
 }
 
 private struct PushNotificationPayload {

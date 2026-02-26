@@ -14,6 +14,7 @@ import operationsV3Routes from "./routes/operations-v3/index.js"
 import operationRequestsV3Routes from "./routes/operation-requests-v3/index.js"
 import activityRoutes from "./routes/activity/index.js"
 import publicRoutes from "./routes/public/index.js"
+import agentGrantRoutes from "./routes/agent-grant/index.js"
 
 export function buildServer() {
   const app = Fastify({
@@ -36,6 +37,7 @@ export function buildServer() {
   app.register(approvalRoutes, { prefix: "/approvals" })
   app.register(deviceExecutionRoutes, { prefix: "/device-execution" })
   app.register(activityRoutes, { prefix: "/activity" })
+  app.register(agentGrantRoutes, { prefix: "/v3/agent-grant" })
   app.register(operationsV3Routes, { prefix: "/v3/operations" })
   app.register(operationRequestsV3Routes, { prefix: "/v3/operation-requests" })
   app.register(publicRoutes, { prefix: "/public" })

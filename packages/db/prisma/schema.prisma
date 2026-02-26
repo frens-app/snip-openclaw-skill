@@ -24,6 +24,7 @@ model User {
   userApiConnections UserApiConnection[]
   agentClients     AgentClient[]
   approvalRequests ApprovalRequest[]
+  pendingAgentGrants PendingAgentGrant[]
 
   @@map("users")
 }
@@ -394,6 +395,13 @@ enum AgentAuthMethod {
   OAUTH2
 }
 
+enum AgentGrantStatus {
+  PENDING
+  APPROVED
+  DENIED
+  EXPIRED
+}
+
 model AgentClient {
   id String @id @default(uuid()) @db.Uuid
 
@@ -417,6 +425,7 @@ model AgentClient {
   credentials AgentClientCredential[]
   permissions       AgentPermission[]
   operationRequests OperationRequest[]
+  pendingAgentGrant PendingAgentGrant?
 
   @@index([userId])
   @@index([oauthClientId])
@@ -450,9 +459,41 @@ model AgentClientCredential {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
+  pendingAgentGrant PendingAgentGrant?
+
   @@index([agentClientId])
   @@index([bearerTokenPrefix])
   @@map("agent_client_credentials")
+}
+
+model PendingAgentGrant {
+  id String @id @default(uuid()) @db.Uuid
+
+  deviceCodeHash String @unique @map("device_code_hash")
+  userCode       String @unique @map("user_code")
+  status         AgentGrantStatus @default(PENDING)
+  platform       AgentPlatform
+  clientName     String? @map("client_name")
+  deviceName     String? @map("device_name")
+  agentName      String? @map("agent_name")
+
+  userId String? @db.Uuid @map("user_id")
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  encryptedBearerToken String? @map("encrypted_bearer_token")
+
+  agentClientId String? @unique @db.Uuid @map("agent_client_id")
+  agentClient   AgentClient? @relation(fields: [agentClientId], references: [id], onDelete: SetNull)
+
+  agentClientCredentialId String? @unique @db.Uuid @map("agent_client_credential_id")
+  agentClientCredential   AgentClientCredential? @relation(fields: [agentClientCredentialId], references: [id], onDelete: SetNull)
+
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([expiresAt])
+  @@map("pending_agent_grants")
 }
 
 model AgentPermission {

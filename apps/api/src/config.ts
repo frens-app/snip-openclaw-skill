@@ -8,6 +8,7 @@ export interface AppConfig {
   host: string
   databaseUrl: string
   encryptionKey: string
+  deviceGrantEncryptionKey: string
   accessTokenSecret: string
   refreshTokenPepper: string
   apiBaseUrl: string
@@ -72,10 +73,21 @@ function assertNotInsecureProductionSecret(name: string, value: string, disallow
   }
 }
 
+function parseBase64Aes256Key(name: string, value: string): string {
+  const decoded = Buffer.from(value, "base64")
+  if (decoded.length !== 32) {
+    throw new Error(`${name} must be a base64-encoded 32-byte key`)
+  }
+  return value
+}
+
 const encryptionKey = getEnv(
   "ENCRYPTION_KEY",
   "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 )
+const deviceGrantEncryptionKey = process.env.DEVICE_GRANT_ENCRYPTION_KEY?.trim()
+  ? parseBase64Aes256Key("DEVICE_GRANT_ENCRYPTION_KEY", process.env.DEVICE_GRANT_ENCRYPTION_KEY.trim())
+  : Buffer.from(encryptionKey, "hex").toString("base64")
 const accessTokenSecret = getEnv("ACCESS_TOKEN_SECRET", "dev-only-access-token-secret")
 const refreshTokenPepper = getEnv("REFRESH_TOKEN_PEPPER", "dev-only-refresh-token-pepper")
 
@@ -94,6 +106,7 @@ export const config: AppConfig = {
   host: process.env.HOST ?? "0.0.0.0",
   databaseUrl: getEnv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/snip"),
   encryptionKey,
+  deviceGrantEncryptionKey,
   accessTokenSecret,
   refreshTokenPepper,
   apiBaseUrl: getEnv("API_BASE_URL", "http://localhost:3001"),
