@@ -12,6 +12,7 @@ final class SessionStore: ObservableObject, TokenProviding {
   @Published private(set) var pushTokenHex: String?
   @Published private(set) var user: UserDTO?
   @Published private(set) var pendingPushRoute: PushNotificationRoute?
+  @Published private(set) var pendingAgentGrantUserCode: String?
 
   private let keychain: KeychainStore
   private let defaults: UserDefaults
@@ -127,6 +128,18 @@ final class SessionStore: ObservableObject, TokenProviding {
     defaults.removeObject(forKey: "session.userDeviceId")
     defaults.removeObject(forKey: "session.user")
     pendingPushRoute = nil
+  }
+
+  func queueAgentGrantUserCode(_ userCode: String) {
+    let trimmed = userCode.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard trimmed.range(of: #"^\d{8}$"#, options: .regularExpression) != nil else {
+      return
+    }
+    pendingAgentGrantUserCode = trimmed
+  }
+
+  func clearPendingAgentGrantUserCode() {
+    pendingAgentGrantUserCode = nil
   }
 
   func queuePushRoute(_ route: PushNotificationRoute) {

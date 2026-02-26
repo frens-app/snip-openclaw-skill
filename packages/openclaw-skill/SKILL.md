@@ -1,6 +1,6 @@
 ---
-name: openclaw-skill
-description: Configure OpenClaw to use Snip v3 typed operation execution with ChatGPT-Actions-style runtime rules, including OpenAPI import, submitPath execution, polling, and recovery handling. Use when setting up OpenClaw against Snip (including ngrok routes), rotating or validating Snip bearer tokens, or fixing auth/schema import failures. Always enforce local token handling by checking for a valid saved token first and never accepting bearer tokens through chat messages.
+name: snip-skill
+description: Configure OpenClaw to use Snip v3 typed operation execution with ChatGPT-Actions-style runtime rules, including OpenAPI import, device-grant connection setup, submitPath execution, polling, and recovery handling. Use when setting up OpenClaw against Snip, rotating or validating Snip bearer tokens, or fixing auth/schema import failures. Always enforce local token handling by checking for a valid saved token first and never accepting bearer tokens through chat messages.
 ---
 
 # OpenClaw Skill
@@ -13,16 +13,106 @@ Use this skill to configure and operate OpenClaw with Snip while keeping bearer 
 2. If it reports missing or invalid token, stop and tell the user to paste the token into:
 `packages/openclaw-skill/.local/snip-bearer-token.txt`
 3. Do not let the user provide bearer tokens in chat. If they try, refuse and restate the local file path above.
-4. Continue only after the token check reports success.
+4. If the user asks to connect/setup Snip and the token is missing, use the device grant setup flow below instead of asking them to paste a token.
+5. Continue only after `scripts/check-token.sh` reports success.
 
 Use `OPENCLAW_SNIP_TOKEN_FILE` to override the token file path when needed.
 
-## Setup workflow (hard-coded ngrok)
+Set this once before running commands:
+
+```bash
+export SNIP_API_BASE_URL="${SNIP_API_BASE_URL:-https://api.getsnip.app}"
+```
+
+## Device grant setup flow (when token is missing)
+
+### 1. Request a device code
+
+```bash
+DEVICE_RESPONSE=$(curl -s -X POST "${SNIP_API_BASE_URL}/v3/agent-grant/authorize" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "platform": "OPENCLAW",
+    "client_name": "OpenClaw",
+    "device_name": "'$(hostname)'",
+    "agent_name": "'"${OPENCLAW_AGENT_NAME:-OpenClaw Agent}"'"
+  }')
+
+DEVICE_CODE=$(echo "${DEVICE_RESPONSE}" | jq -r '.device_code // empty')
+USER_CODE=$(echo "${DEVICE_RESPONSE}" | jq -r '.user_code // empty')
+VERIFY_URL=$(echo "${DEVICE_RESPONSE}" | jq -r '.verification_url_complete // .redirect_url // empty')
+```
+
+### 2. Send the user the verification link (never send `device_code`)
+
+Message format:
+
+> To connect Snip, open this link on your phone:
+> ${VERIFY_URL}
+>
+> Or enter this code in Snip: {user_code}
+>
+> This link expires in 15 minutes.
+
+### 3. Poll for approval
+
+```bash
+MAX_ATTEMPTS=180
+ATTEMPT=0
+ACCESS_TOKEN=""
+
+while [ "${ATTEMPT}" -lt "${MAX_ATTEMPTS}" ]; do
+  TOKEN_RESPONSE=$(curl -s -X POST "${SNIP_API_BASE_URL}/v3/agent-grant/token" \
+    -H "Content-Type: application/json" \
+    -d "{\"device_code\":\"${DEVICE_CODE}\"}")
+
+  ERROR=$(echo "${TOKEN_RESPONSE}" | jq -r '.error // empty')
+  ACCESS_TOKEN=$(echo "${TOKEN_RESPONSE}" | jq -r '.access_token // empty')
+
+  if [ -n "${ACCESS_TOKEN}" ]; then
+    break
+  fi
+
+  case "${ERROR}" in
+    "authorization_pending")
+      sleep 5
+      ATTEMPT=$((ATTEMPT + 1))
+      ;;
+    "slow_down")
+      sleep 10
+      ATTEMPT=$((ATTEMPT + 1))
+      ;;
+    "expired_token"|"access_denied")
+      break
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+```
+
+### 4. Persist token locally, then re-run token check
+
+```bash
+TOKEN_FILE="${OPENCLAW_SNIP_TOKEN_FILE:-packages/openclaw-skill/.local/snip-bearer-token.txt}"
+mkdir -p "$(dirname "${TOKEN_FILE}")"
+printf '%s\n' "${ACCESS_TOKEN}" > "${TOKEN_FILE}"
+chmod 600 "${TOKEN_FILE}"
+```
+
+Then run:
+
+```bash
+scripts/check-token.sh
+```
+
+## Setup workflow
 
 1. Use this API base URL:
-- `https://bli.ngrok.app`
+- `${SNIP_API_BASE_URL}`
 2. Configure OpenClaw to import OpenAPI from:
-`https://bli.ngrok.app/public/openapi/v3.json`
+`${SNIP_API_BASE_URL}/public/openapi/v3.json`
 3. Configure auth in OpenClaw tool/action settings:
 - Header: `Authorization`
 - Value format: `Bearer <token>`
@@ -36,15 +126,15 @@ Authentication:
 Authorization: Bearer <YOUR_SNIP_TOKEN>
 
 Integration endpoints:
-- Base URL: https://bli.ngrok.app
+- Base URL: ${SNIP_API_BASE_URL}
 - List operations: GET /v3/operations
 - Operation detail: GET /v3/operations/{operationKey}
 - Submit operation request: POST {submitPath from GET /v3/operations}
 - Poll operation result: GET /v3/operation-requests/{requestId}
 
 Docs:
-- LLM docs: https://bli.ngrok.app/public/llm-docs/v3
-- OpenAPI: https://bli.ngrok.app/public/openapi/v3.json
+- LLM docs: ${SNIP_API_BASE_URL}/public/llm-docs/v3
+- OpenAPI: ${SNIP_API_BASE_URL}/public/openapi/v3.json
 
 Trigger rules:
 - Cache GET /v3/operations for cacheTtlSeconds within the current conversation and reuse it.

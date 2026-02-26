@@ -18,29 +18,6 @@
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
 	<string>$(MARKETING_VERSION)</string>
-	<key>CFBundleVersion</key>
-	<string>$(CURRENT_PROJECT_VERSION)</string>
-	<key>GOOGLE_IOS_CLIENT_ID</key>
-	<string>$(GOOGLE_IOS_CLIENT_ID)</string>
-	<key>GOOGLE_REVERSED_CLIENT_ID</key>
-	<string>$(GOOGLE_REVERSED_CLIENT_ID)</string>
-	<key>GOOGLE_SERVER_CLIENT_ID</key>
-	<string>$(GOOGLE_SERVER_CLIENT_ID)</string>
-	<key>DEV_MENU_ENABLED</key>
-	<string>$(DEV_MENU_ENABLED)</string>
-	<key>LSRequiresIPhoneOS</key>
-	<true/>
-	<key>NSRemindersFullAccessUsageDescription</key>
-	<string>Snip uses Reminders access to connect and run reminder actions on your behalf.</string>
-	<key>NSRemindersUsageDescription</key>
-	<string>Snip uses Reminders access to connect and run reminder actions on your behalf.</string>
-	<key>NSRemindersWriteOnlyAccessUsageDescription</key>
-	<string>Snip uses Reminders access to create and update reminders on your behalf.</string>
-	<key>UIApplicationSceneManifest</key>
-	<dict>
-		<key>UIApplicationSupportsMultipleScenes</key>
-		<false/>
-	</dict>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -60,15 +37,40 @@
 			</array>
 		</dict>
 	</array>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>DEV_MENU_ENABLED</key>
+	<string>$(DEV_MENU_ENABLED)</string>
+	<key>GOOGLE_IOS_CLIENT_ID</key>
+	<string>$(GOOGLE_IOS_CLIENT_ID)</string>
+	<key>GOOGLE_REVERSED_CLIENT_ID</key>
+	<string>$(GOOGLE_REVERSED_CLIENT_ID)</string>
+	<key>GOOGLE_SERVER_CLIENT_ID</key>
+	<string>$(GOOGLE_SERVER_CLIENT_ID)</string>
+	<key>PUBLIC_APP_LINK_HOSTS</key>
+	<string>$(PUBLIC_APP_LINK_HOSTS)</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Snip uses Reminders access to connect and run reminder actions on your behalf.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>Snip uses Reminders access to connect and run reminder actions on your behalf.</string>
+	<key>NSRemindersWriteOnlyAccessUsageDescription</key>
+	<string>Snip uses Reminders access to create and update reminders on your behalf.</string>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+	</dict>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>UILaunchStoryboardName</key>
 	<string></string>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
 		<string>arm64</string>
-	</array>
-	<key>UIBackgroundModes</key>
-	<array>
-		<string>remote-notification</string>
 	</array>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>

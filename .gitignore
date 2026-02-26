@@ -17,6 +17,7 @@ prisma/dev.db
 # Xcode user-specific state
 **/xcuserdata/
 **/*.xcuserstate
+apps/ios-native/Config/Local.generated.xcconfig
 
 # Contract/codegen artifacts
 packages/api-contracts/dist/

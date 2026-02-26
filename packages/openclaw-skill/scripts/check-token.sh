@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILL_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 TOKEN_FILE="${OPENCLAW_SNIP_TOKEN_FILE:-${SKILL_DIR}/.local/snip-bearer-token.txt}"
-BASE_URL="https://bli.ngrok.app"
+BASE_URL="${SNIP_API_BASE_URL:-https://api.getsnip.app}"
 
 print_missing_or_invalid_token_instructions() {
   cat <<EOF

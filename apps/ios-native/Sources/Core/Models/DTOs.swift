@@ -344,6 +344,45 @@ struct TokenPermissionsUpdatePayload: Encodable {
   let permissions: [Permission]
 }
 
+struct PendingAgentGrantDTO: Codable {
+  let userCode: String
+  let status: String
+  let platform: String
+  let clientName: String?
+  let deviceName: String?
+  let agentName: String?
+  let expiresAt: Date
+  let createdAt: Date
+
+  enum CodingKeys: String, CodingKey {
+    case userCode = "user_code"
+    case status
+    case platform
+    case clientName = "client_name"
+    case deviceName = "device_name"
+    case agentName = "agent_name"
+    case expiresAt = "expires_at"
+    case createdAt = "created_at"
+  }
+}
+
+struct AgentGrantApprovalDTO: Codable {
+  struct PermissionsSummary: Codable {
+    let auto: [String]
+    let manual: [String]
+  }
+
+  let status: String
+  let agentClientId: String
+  let permissionsSummary: PermissionsSummary
+
+  enum CodingKeys: String, CodingKey {
+    case status
+    case agentClientId = "agent_client_id"
+    case permissionsSummary = "permissions_summary"
+  }
+}
+
 struct OAuthInitiateResponseDTO: Codable {
   let authorizationUrl: String
 }

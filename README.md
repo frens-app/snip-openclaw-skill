@@ -25,15 +25,38 @@ Example `.env.local` values for ngrok-backed device testing:
 ```env
 DEV_NGROK_DOMAIN=bli.ngrok.app
 DEV_API_PORT=3001
+DEV_DOCS_PORT=3002
+DEV_WEB_PORT=3003
+```
+This starts one ngrok agent session with three tunnels:
+- `https://api-bli.ngrok.app` -> API (`DEV_API_PORT`)
+- `https://docs-bli.ngrok.app` -> Docs (`DEV_DOCS_PORT`)
+- `https://web-bli.ngrok.app` -> Web (`DEV_WEB_PORT`)
+  (for `DEV_NGROK_DOMAIN=bli.ngrok.app`; generally defaults are `<service>-<base>.<zone>`)
+
+Optional overrides:
+```env
+DEV_API_NGROK_DOMAIN=api-bli.ngrok.app
+DEV_DOCS_NGROK_DOMAIN=docs-bli.ngrok.app
+DEV_WEB_NGROK_DOMAIN=web-bli.ngrok.app
+# Optional explicit public URL contract:
+# PUBLIC_API_BASE_URL=https://api.getsnip.app
+# PUBLIC_WEB_BASE_URL=https://getsnip.app
+# PUBLIC_DOCS_BASE_URL=https://docs.getsnip.app
+# PUBLIC_APP_LINK_HOSTS=getsnip.app
 ```
 3. Start everything from root (recommended):
+```bash
+yarn urls:sync
+```
+Then run:
 ```bash
 yarn dev
 ```
 This automatically:
 - starts Docker Postgres (`deployments/compose.yml`) via `@snip/infra#up`
 - runs Prisma schema sync (`@snip/db#db:push`) using default local `DATABASE_URL=postgresql://postgres:postgres@localhost:5432/snip` if not set
-- runs API and docs `dev` tasks (does not start the iOS app)
+- runs API, docs, and web `dev` tasks (does not start the iOS app)
 
 4. Optional manual DB commands:
 ```bash

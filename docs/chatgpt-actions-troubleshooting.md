@@ -41,7 +41,7 @@ Cause:
 
 Fix:
 
-1. Import from the same host used by the Action, for example `https://bli.ngrok.app`.
+1. Import from the same host used by the Action, for example `https://api-bli.ngrok.app` (dev) or `https://api.getsnip.app` (prod).
 2. Ensure HTTPS is used end-to-end.
 3. Re-import after server/base URL changes.
 

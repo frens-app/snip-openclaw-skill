@@ -1,6 +1,10 @@
-API_BASE_URL = https:/$()/bli.ngrok.app
+#include? "Local.generated.xcconfig"
+
+API_BASE_URL = https:/$()/api-bli.ngrok.app
+PUBLIC_APP_LINK_HOSTS = web-bli.ngrok.app
+APP_LINK_HOST_PRIMARY = web-bli.ngrok.app
+APP_LINK_HOST_SECONDARY = getsnip.app
 GOOGLE_IOS_CLIENT_ID = 280544750016-47pku0ff9rrvhked3bk1q1q0et51rl7h.apps.googleusercontent.com
-//GOOGLE_SERVER_CLIENT_ID = REPLACE_ME
 GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.280544750016-47pku0ff9rrvhked3bk1q1q0et51rl7h
 PRODUCT_BUNDLE_IDENTIFIER = lol.frens.snip
 IPHONEOS_DEPLOYMENT_TARGET = 17.0
