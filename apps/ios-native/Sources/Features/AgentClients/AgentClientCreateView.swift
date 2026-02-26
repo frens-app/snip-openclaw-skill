@@ -47,7 +47,7 @@ struct AgentClientCreateView: View {
           applyRecommendedPreset()
         }
 
-        Text("Default: enables all operations with MANUAL. Recommended: enables all operations, AUTO for reads/GETs and MANUAL for writes/destructive actions.")
+        Text("Default: enables all operations with each endpoint's default approval mode. Recommended: enables all operations, AUTO for reads/GETs and MANUAL for writes/destructive actions.")
           .font(.footnote)
           .foregroundStyle(.secondary)
       }
@@ -214,7 +214,7 @@ struct AgentClientCreateView: View {
 
   private func preferredMode(for endpoint: PermissionEndpointDTO, recommended: Bool) -> AgentApprovalMode {
     if !recommended {
-      return allowedModes(for: endpoint).contains(.manual) ? .manual : defaultMode(for: endpoint)
+      return defaultMode(for: endpoint)
     }
 
     let method = endpoint.method.uppercased()
