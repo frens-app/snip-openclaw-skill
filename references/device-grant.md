@@ -1,6 +1,6 @@
 # Device Grant Setup Flow
 
-Use this when no `SNIP_BEARER_TOKEN` is configured and the user wants to connect interactively.
+Use this when Snip is not connected yet, or when the user wants to reconnect interactively.
 
 ## 1. Request a device code
 

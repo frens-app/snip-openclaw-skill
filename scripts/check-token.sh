@@ -2,12 +2,10 @@
 set -euo pipefail
 
 if [ -z "${SNIP_BEARER_TOKEN:-}" ]; then
-  echo "✗ SNIP_BEARER_TOKEN is not set."
+  echo "✗ Snip is not connected yet."
   echo ""
-  echo "  Add to ~/.openclaw/openclaw.json:"
-  echo '    { "skills": { "entries": { "snip-openclaw-skill": { "enabled": true, "apiKey": "<your-token>" } } } }'
-  echo ""
-  echo "  Or run the device grant setup flow to connect interactively."
+  echo "  Ask the user: \"Do you want to log in to Snip now?\""
+  echo "  If yes, run the device grant setup flow in references/device-grant.md."
   exit 1
 fi
 
@@ -35,8 +33,9 @@ if [ "${HTTP_STATUS}" = "200" ]; then
   echo "✓ Token valid"
   exit 0
 else
-  echo "✗ Token returned HTTP ${HTTP_STATUS} - it may be expired or revoked."
+  echo "✗ Snip authentication returned HTTP ${HTTP_STATUS}."
   echo ""
-  echo "  Update apiKey in ~/.openclaw/openclaw.json or run the device grant flow again."
+  echo "  Ask the user: \"Do you want to log in to Snip now?\""
+  echo "  If yes, run the device grant setup flow in references/device-grant.md."
   exit 1
 fi

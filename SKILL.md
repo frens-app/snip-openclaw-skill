@@ -17,7 +17,7 @@ Access a user's connected services (calendar, reminders, email, and more) throug
 
 ## Setup
 
-Run `{baseDir}/scripts/check-token.sh`. If no token is configured, walk the user through the device grant flow in `references/device-grant.md`. Never accept bearer tokens pasted into chat.
+Run `{baseDir}/scripts/check-token.sh`. If Snip is not connected, ask the user, "Do you want to log in to Snip now?" If yes, walk the user through the device grant flow in `references/device-grant.md`. Never accept bearer tokens pasted into chat.
 
 ```bash
 export SNIP_API_BASE_URL="${SNIP_API_BASE_URL:-https://api.getsnip.app}"
