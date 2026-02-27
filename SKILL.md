@@ -2,7 +2,7 @@
 name: snip-openclaw-skill
 description: Snip provides safe access to a user's connected services (calendar, reminders, and more) with user-configured policies for automatic access, blocked access, and approval-required access.
 homepage: https://getsnip.app
-metadata: {"openclaw":{"emoji":"✂️","requires":{"bins":["curl","jq"],"env":["SNIP_BEARER_TOKEN"]},"primaryEnv":"SNIP_BEARER_TOKEN"}}
+metadata: {"openclaw":{"emoji":"✂️","requires":{"bins":["curl","jq"]},"primaryEnv":"SNIP_BEARER_TOKEN"}}
 ---
 
 # Snip
@@ -17,7 +17,7 @@ Access a user's connected services (calendar, reminders, email, and more) throug
 
 ## Setup
 
-Run `{baseDir}/scripts/check-token.sh`. If no token is configured, walk the user through the device grant flow in `references/device-grant.md`. Never accept bearer tokens pasted into chat.
+Run `{baseDir}/scripts/check-token.sh`. If no token is configured, the script starts interactive device grant automatically. It validates the token and persists it to OpenClaw config when the `openclaw` CLI is available. Never accept bearer tokens pasted into chat.
 
 ```bash
 export SNIP_API_BASE_URL="${SNIP_API_BASE_URL:-https://api.getsnip.app}"
