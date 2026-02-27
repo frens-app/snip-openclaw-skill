@@ -1,5 +1,0 @@
-export { eventsListContract } from "./endpoints/events.list.js"
-export { eventsGetContract } from "./endpoints/events.get.js"
-export { eventsInsertContract } from "./endpoints/events.insert.js"
-export { eventsUpdateContract } from "./endpoints/events.update.js"
-export { eventsDeleteContract } from "./endpoints/events.delete.js"

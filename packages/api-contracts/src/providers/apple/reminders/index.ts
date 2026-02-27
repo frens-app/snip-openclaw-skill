@@ -1,7 +1,0 @@
-export { reminderListsListContract } from "./endpoints/lists.list.js"
-export { remindersListContract } from "./endpoints/reminders.list.js"
-export { remindersGetContract } from "./endpoints/reminders.get.js"
-export { remindersCreateContract } from "./endpoints/reminders.create.js"
-export { remindersUpdateContract } from "./endpoints/reminders.update.js"
-export { remindersCompleteContract } from "./endpoints/reminders.complete.js"
-export { remindersDeleteContract } from "./endpoints/reminders.delete.js"
