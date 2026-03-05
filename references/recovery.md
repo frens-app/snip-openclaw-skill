@@ -2,7 +2,7 @@
 
 ## 401 / 403 — Authentication failure
 
-Check if `$SNIP_BEARER_TOKEN` is set and non-empty. If so, the token may be expired or revoked. Walk the user through the device grant flow to reconnect. Rerun `scripts/check-token.sh` before retrying.
+The session may be disconnected, expired, or revoked. Ask the user, "Do you want to log in to Snip now?" If yes, walk the user through the device grant flow to reconnect. Rerun `scripts/check-token.sh` before retrying.
 
 ## schema_set_mismatch
 
