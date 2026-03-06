@@ -92,3 +92,25 @@ Re-validate:
 ```bash
 scripts/check-token.sh
 ```
+
+## 5. Fetch enabled operations and generate starter suggestions
+
+Immediately after token validation, fetch operation permissions for this token:
+
+```bash
+OPERATIONS_RESPONSE=$(curl -s -H "Authorization: Bearer ${SNIP_BEARER_TOKEN}" \
+  "${SNIP_API_BASE_URL}/v3/operations")
+```
+
+Extract enabled operation keys:
+
+```bash
+echo "${OPERATIONS_RESPONSE}" | jq -r '.operations[].operationKey'
+```
+
+Use `references/recommendations.md` to return up to 3 suggested actions:
+
+- Use only onboarding-safe READ or CREATE actions.
+- Never suggest UPDATE, DELETE, COMPLETE, or TRASH actions during onboarding.
+- Prioritize integration diversity first.
+- Only include suggestions for enabled operation keys.

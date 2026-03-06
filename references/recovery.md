@@ -1,8 +1,12 @@
 # Recovery Rules
 
-## 401 / 403 — Authentication failure
+## missing_token (from check-token.sh)
 
-The session may be disconnected, expired, or revoked. Ask the user, "Do you want to log in to Snip now?" If yes, walk the user through the device grant flow to reconnect. Rerun `scripts/check-token.sh` before retrying.
+Fresh install or disconnected state. Immediately run the device grant setup flow in `references/device-grant.md`. Do not pause for a yes/no confirmation.
+
+## auth_error (from check-token.sh, typically HTTP 401/403)
+
+The session token exists but is invalid, expired, or revoked. Ask the user to reconnect Snip, then run the device grant setup flow in `references/device-grant.md`. Rerun `scripts/check-token.sh` before retrying.
 
 ## schema_set_mismatch
 
@@ -20,6 +24,6 @@ The server is requesting a schema refresh for a specific operation. Call `GET /v
 
 The client app does not support this operation key. Do not retry automatically. Tell the user the operation is not available and the client app needs updating.
 
-## Network errors (HTTP 000)
+## network_error (from check-token.sh, HTTP 000)
 
 Could not reach the Snip API. Check `SNIP_API_BASE_URL` and network connectivity before retrying.

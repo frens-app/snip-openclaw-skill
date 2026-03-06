@@ -2,10 +2,10 @@
 set -euo pipefail
 
 if [ -z "${SNIP_BEARER_TOKEN:-}" ]; then
+  echo "SNIP_TOKEN_STATUS=missing_token"
   echo "✗ Snip is not connected yet."
   echo ""
-  echo "  Ask the user: \"Do you want to log in to Snip now?\""
-  echo "  If yes, run the device grant setup flow in references/device-grant.md."
+  echo "  Start the device grant setup flow in references/device-grant.md."
   exit 1
 fi
 
@@ -23,6 +23,7 @@ if [ -z "${HTTP_STATUS}" ]; then
 fi
 
 if [ "${HTTP_STATUS}" = "000" ]; then
+  echo "SNIP_TOKEN_STATUS=network_error"
   echo "✗ Network error while contacting ${OPERATIONS_URL}."
   echo ""
   echo "  Check SNIP_API_BASE_URL and connectivity, then retry."
@@ -30,12 +31,13 @@ if [ "${HTTP_STATUS}" = "000" ]; then
 fi
 
 if [ "${HTTP_STATUS}" = "200" ]; then
+  echo "SNIP_TOKEN_STATUS=ok"
   echo "✓ Token valid"
   exit 0
 else
+  echo "SNIP_TOKEN_STATUS=auth_error"
   echo "✗ Snip authentication returned HTTP ${HTTP_STATUS}."
   echo ""
-  echo "  Ask the user: \"Do you want to log in to Snip now?\""
-  echo "  If yes, run the device grant setup flow in references/device-grant.md."
+  echo "  Token is present but not authorized. Use references/recovery.md (auth_error) to reconnect."
   exit 1
 fi
