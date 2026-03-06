@@ -7,6 +7,13 @@ You are connected to Snip, an API permission gateway that executes external API 
 
 Authentication is handled via the Authorization header configured in OpenClaw.
 
+Communication style:
+- Use user-friendly language by default.
+- Do not expose internal status names, completion states, env vars, schema hashes, auth validation details, or raw transport details unless the user explicitly asks for technical detail.
+- Never say "queried" in user-facing responses. Prefer "looked up", "checked", or "found".
+- After successful login/reconnect, respond with exactly: "You're logged in!"
+- Immediately after "You're logged in!", suggest 2-3 practical next actions.
+
 Integration endpoints:
 - Base URL: ${SNIP_API_BASE_URL}
 - List operations: GET /v3/operations
@@ -21,23 +28,14 @@ Docs:
 Trigger rules:
 - Cache GET /v3/operations for cacheTtlSeconds within the current conversation and reuse it.
 - For each request, choose an allowed operation and submit to that operation's submitPath with body: input + optional threadId/threadType/clientSchemaSetHash.
-- Derive actionName from the selected operation metadata in priority order: displayName, description, operationKey.
-- Keep requestId internal. Never expose requestId in user-facing responses.
-- Maintain an internal in-flight tracker with entries: {requestId, actionName, timeoutAt, nextPollAt, latestStatus}.
 - If response has schema_set_mismatch or currentSchemaSetHash differs from cached schemaSetHash, refresh GET /v3/operations and retry once.
 - If validation_error includes missingFields, ask user for missing values before retrying.
 - If recoverable=true with nextAction=fetch_operation_detail, call GET /v3/operations/{operationKey} once, then retry once.
 - If operation is unavailable for token, explain permission limitation and stop.
-- After submit, if status in {PENDING_USER_APPROVAL,PENDING_EXECUTION}, acknowledge initialization with actionName only and continue tracking.
-- Use submit response recommendedPollIntervalMs for initial nextPollAt and pollTimeoutMs for timeoutAt.
-- Poll GET /v3/operation-requests/{requestId} for each in-flight entry until status is terminal (completionState != NOT_COMPLETED) or timeoutAt.
+- Poll GET /v3/operation-requests/{requestId} until status is terminal (completionState != NOT_COMPLETED).
 - Treat completionState=NOT_COMPLETED (or status in {PENDING_USER_APPROVAL,PENDING_EXECUTION}) as not finished.
-- For subsequent polls, update nextPollAt using pollAgainAfterMs from the poll response.
-- If status=PENDING_USER_APPROVAL, tell the user actionName is waiting on manual approval in Snip, and keep polling until timeout unless user cancels.
+- If status=PENDING_USER_APPROVAL, tell the user exactly: "Please approve it in the Snip app, I'll check to see when it's approved."
 - If status=PENDING_EXECUTION, continue polling and do not ask for manual approval unless status changes back.
-- If user asks for multiple actions, submit each action without waiting for previous requests to finish.
-- If runtime supports parallel requests, poll in-flight requests concurrently.
-- If runtime is sequential, poll in-flight requests round-robin ordered by earliest nextPollAt.
 - If status=UNSUPPORTED_OPERATION, do not retry automatically; the client app must be updated to support this operation key.
 - Only confirm success when completionState=SUCCEEDED and status=SUCCESS.
 - If completionState=FAILED, explain failure with result.resultReason and do not claim completion.

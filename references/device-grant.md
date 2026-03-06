@@ -72,6 +72,10 @@ while [ "${ATTEMPT}" -lt "${MAX_ATTEMPTS}" ]; do
 done
 ```
 
+While approval is pending, tell the user exactly:
+
+> Please approve it in the Snip app, I'll check to see when it's approved.
+
 ## 4. Persist token to OpenClaw config
 
 Write the token via CLI:
@@ -93,24 +97,10 @@ Re-validate:
 scripts/check-token.sh
 ```
 
-## 5. Fetch enabled operations and generate starter suggestions
+## 5. Confirm login in user-friendly language
 
-Immediately after token validation, fetch operation permissions for this token:
+After successful token persistence and validation:
 
-```bash
-OPERATIONS_RESPONSE=$(curl -s -H "Authorization: Bearer ${SNIP_BEARER_TOKEN}" \
-  "${SNIP_API_BASE_URL}/v3/operations")
-```
-
-Extract enabled operation keys:
-
-```bash
-echo "${OPERATIONS_RESPONSE}" | jq -r '.operations[].operationKey'
-```
-
-Use `references/recommendations.md` to return up to 3 suggested actions:
-
-- Use only onboarding-safe READ or CREATE actions.
-- Never suggest UPDATE, DELETE, COMPLETE, or TRASH actions during onboarding.
-- Prioritize integration diversity first.
-- Only include suggestions for enabled operation keys.
+1. Reply with exactly: "You're logged in!"
+2. Offer 2-3 recommended next actions in plain language (for example: look up upcoming events, add an event, check reminders).
+3. Avoid technical status details unless the user explicitly asks for them.
