@@ -11,6 +11,10 @@ Required updates:
 
 If you skip this, periodic update checks can miss updates or prompt incorrectly.
 
+## Branching rule
+
+New feature work must start from the latest `main` branch unless explicitly told otherwise.
+
 ## Definition of done
 
 Any task that changes this skill package must include an opened pull request. Local commits alone are not considered done.
