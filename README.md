@@ -15,6 +15,10 @@ If you skip this, periodic update checks can miss updates or prompt incorrectly.
 
 New feature work must start from the latest `main` branch unless explicitly told otherwise.
 
+## Skill authoring rule
+
+All changes to this package must reference the `skill-creator` skill so structure, metadata, and packaging are done properly.
+
 ## Definition of done
 
 Any task that changes this skill package must include an opened pull request. Local commits alone are not considered done.
