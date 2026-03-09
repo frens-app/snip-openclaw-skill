@@ -1,0 +1,12 @@
+# Snip OpenClaw Skill
+
+## Version bump policy (required)
+
+Whenever this skill package changes, bump version metadata so Snip's version endpoint stays accurate.
+
+Required updates:
+1. `VERSION`
+2. `SKILL.md` → `metadata.openclaw.skillVersion`
+3. In Snip API repo: `apps/api/src/lib/openclaw-skill-versions.ts`
+
+If you skip this, periodic update checks can miss updates or prompt incorrectly.
