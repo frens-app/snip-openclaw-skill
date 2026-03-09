@@ -10,3 +10,7 @@ Required updates:
 3. In Snip API repo: `apps/api/src/lib/openclaw-skill-versions.ts`
 
 If you skip this, periodic update checks can miss updates or prompt incorrectly.
+
+## Definition of done
+
+Any task that changes this skill package must include an opened pull request. Local commits alone are not considered done.
