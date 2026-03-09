@@ -2,7 +2,7 @@
 name: snip-openclaw-skill
 description: Snip provides safe access to a user's connected services (calendar, reminders, and more) with user-configured policies for automatic access, blocked access, and approval-required access.
 homepage: https://getsnip.app
-metadata: {"openclaw":{"emoji":"✂️","skillVersion":"0.1.0","requires":{"bins":["curl","jq"],"env":["SNIP_BEARER_TOKEN"]},"primaryEnv":"SNIP_BEARER_TOKEN"}}
+metadata: {"openclaw":{"emoji":"✂️","requires":{"bins":["curl","jq"],"env":["SNIP_BEARER_TOKEN"]},"primaryEnv":"SNIP_BEARER_TOKEN"}}
 ---
 
 # Snip
@@ -76,7 +76,7 @@ Available operations depend on the user's connections and permissions. Always ch
 
 ## Skill version verification (strict)
 
-- Local skill version is read from `metadata.openclaw.skillVersion` (and should match `VERSION`).
+- Local skill version is read from `VERSION`.
 - At least once every 48 hours (or `checkIntervalHours` from API), fetch:
   - `GET ${SNIP_API_BASE_URL}/public/openclaw-skill/versions`
 - Compare local skill version against both remote branches:

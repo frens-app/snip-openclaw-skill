@@ -6,8 +6,9 @@ Whenever this skill package changes, bump version metadata so Snip's version end
 
 Required updates:
 1. `VERSION`
-2. `SKILL.md` → `metadata.openclaw.skillVersion`
-3. In Snip API repo: `apps/api/src/lib/openclaw-skill-versions.ts`
+2. In Snip API repo: `apps/api/src/lib/openclaw-skill-versions.ts`
+
+Do not add custom skill version fields in SKILL metadata unless this becomes a standardized OpenClaw convention.
 
 If you skip this, periodic update checks can miss updates or prompt incorrectly.
 
