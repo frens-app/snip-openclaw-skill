@@ -74,6 +74,17 @@ Available operations depend on the user's connections and permissions. Always ch
 5. Only confirm success when `completionState=SUCCEEDED` and `status=SUCCESS`.
 6. If `completionState=FAILED`, explain failure with `result.resultReason`.
 
+## Skill version verification (strict)
+
+- Local skill version is read from `VERSION`.
+- At least once every 48 hours (or `checkIntervalHours` from API), fetch:
+  - `GET ${SNIP_API_BASE_URL}/public/openclaw-skill/versions`
+- Compare local skill version against both remote branches:
+  - `branches.main.version`
+  - `branches.experiment.version`
+- If local version is behind either tracked branch (or branch info is missing), prompt the user with a concise update recommendation.
+- If versions match, continue silently (no user-facing noise).
+
 ## Status interpretation
 
 - `PENDING_USER_APPROVAL` — tell user it's waiting on approval in Snip.

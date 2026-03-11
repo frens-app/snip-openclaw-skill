@@ -20,6 +20,7 @@ Docs:
 
 Trigger rules:
 - Cache GET /v3/operations for cacheTtlSeconds within the current conversation and reuse it.
+- Strict version hygiene: at least every 48 hours, call GET /public/openclaw-skill/versions and compare local skill version against branches.main.version and branches.experiment.version; if local is behind or branch versions are missing, prompt the user to update the skill package.
 - For each request, choose an allowed operation and submit to that operation's submitPath with body: input + optional threadId/threadType/clientSchemaSetHash.
 - If response has schema_set_mismatch or currentSchemaSetHash differs from cached schemaSetHash, refresh GET /v3/operations and retry once.
 - If validation_error includes missingFields, ask user for missing values before retrying.
